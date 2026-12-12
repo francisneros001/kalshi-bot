@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot Kalshi BTC 15 min</title>
+<style>
+  :root { --bg:#0f1216; --card:#171b21; --line:#262c35; --tx:#e6e9ee; --mut:#8b94a3; --up:#2fbf71; --dn:#e5534b; --acc:#4c8dff; --warn:#e0a526; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--tx); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:18px; align-items:center; }
+  header h1 { font-size:17px; margin:0; }
+  .pill { padding:2px 10px; border-radius:99px; font-size:12px; background:#2a2f37; }
+  .ok { background:#173d2a; color:#7be0a6; } .bad { background:#4a1d1b; color:#ff9a94; }
+  main { padding:16px 20px; display:grid; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  h2 { font-size:14px; margin:0 0 10px; color:var(--mut); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--mut); font-weight:500; font-size:12px; }
+  .pos { color:var(--up); } .neg { color:var(--dn); } .mut { color:var(--mut); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:12px; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .card b { font-size:15px; }
+  .note { color:var(--mut); font-size:12px; }
+  a { color:var(--acc); }
+  .scroll { overflow-x:auto; }
+  button { background:#232a33; color:var(--tx); border:1px solid var(--line); border-radius:7px; padding:8px 14px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  .danger { background:#5a1d1a; border-color:#8a2b26; font-weight:700; }
+  .big { font-size:16px; font-weight:700; }
+  .primary { background:#1d3d7a; border-color:#2f5fb8; font-weight:700; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .tile .lbl { color:var(--mut); font-size:12px; } .tile .val { font-size:20px; font-weight:700; margin-top:2px; }
+  input[type=number], input[type=text], textarea { background:#0f1318; color:var(--tx); border:1px solid var(--line); border-radius:6px; padding:5px 7px; font:inherit; }
+  input[type=number] { width:90px; } textarea { width:100%; min-height:70px; font-family:monospace; font-size:12px; }
+  .row { display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin:6px 0; }
+  .sm { padding:4px 10px; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bot Kalshi BTC 15 min</h1>
+  <span class="pill" id="conn">conectando…</span>
+  <span>BTC <b id="btc">—</b></span>
+  <span class="mut" id="upd"></span>
+  <span class="mut" id="ver"></span>
+  <span class="pill" id="modepill">PAPEL</span>
+  <a href="https://kalshi.com/markets/kxbtc15m" target="_blank" rel="noopener">Abrir Kalshi BTC 15 min ↗</a>
+</header>
+<main>
+  <section>
+    <h2>Cuenta y sesión · en vivo</h2>
+    <div class="tiles" id="cuenta"></div>
+    <p class="note" id="sesnote"></p>
+  </section>
+
+  <section>
+    <h2>Ajustes (se guardan aquí, sin tocar config.json)</h2>
+    <div class="scroll"><table id="ajtabla"></table></div>
+    <p class="note">Monto = dólares por operación. Meta % vacía = sin meta (sales tú con "Cerrar ahora" o se espera el resultado). Stop % vacío = sin stop loss. Los cambios aplican a las operaciones nuevas.</p>
+    <h2 style="margin-top:16px">Dinero real</h2>
+    <div id="ajreal"></div>
+    <h2 style="margin-top:16px">Actualizaciones automáticas</h2>
+    <div id="ajupd"></div>
+    <div class="row"><span class="note" id="updestado"></span>
+      <button class="sm" onclick="buscarAct()">Buscar actualización ahora</button></div>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="primary" onclick="guardar()">Guardar ajustes</button>
+      <span class="note" id="ajmsg"></span>
+    </div>
+  </section>
+
+  <section id="realsec">
+    <h2>Dinero real · en vivo</h2>
+    <div id="real"></div>
+    <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
+      <button onclick="post('/api/probar')">Probar conexión (solo lee tu saldo)</button>
+      <button id="btnparar" class="danger" onclick="post('/api/parar')">PARAR TODO</button>
+      <button id="btnreanudar" onclick="post('/api/reanudar')">Reanudar</button>
+    </div>
+    <p class="note" id="realmsg"></p>
+    <h2 style="margin-top:14px">Resultados reales por estrategia</h2>
+    <div class="scroll"><table id="realstats"></table></div>
+    <h2 style="margin-top:14px">Posiciones reales abiertas</h2>
+    <div class="grid" id="realopen"></div>
+    <h2 style="margin-top:14px">Operaciones reales cerradas</h2>
+    <div class="scroll"><table id="realclosed"></table></div>
+    <p class="note">P&amp;L real aproximado, sin comisiones. Lo que manda es tu cuenta de Kalshi.</p>
+  </section>
+
+  <section>
+    <h2>Resultados por estrategia</h2>
+    <div class="scroll"><table id="stats"></table></div>
+    <p class="note">Resultados en papel (sin dinero real). Precios reales de Kalshi cada segundo; compra al precio de venta (ask) y vende al de compra (bid), con comisiones. Sin meta y sin stop, se espera el resultado de la ventana.</p>
+  </section>
+
+  <section>
+    <h2>Posiciones abiertas</h2>
+    <div class="grid" id="open"></div>
+  </section>
+
+  <section>
+    <h2>Ventanas abiertas ahora</h2>
+    <div class="scroll"><table id="mkts"></table></div>
+  </section>
+
+  <section>
+    <h2>Últimas operaciones cerradas</h2>
+    <div class="scroll"><table id="closed"></table></div>
+  </section>
+
+  <section id="errsec" style="display:none">
+    <h2>Avisos de conexión</h2>
+    <div id="errs" class="note"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const money = v => v == null ? "—" : (v >= 0 ? "+$" : "−$") + Math.abs(v).toFixed(2);
+const cls = v => v == null ? "" : (v > 0 ? "pos" : (v < 0 ? "neg" : ""));
+const c = v => v == null ? "—" : Math.round(v) + "¢";
+const mmss = s => { s = Math.max(0, s|0); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); };
+const hora = iso => iso ? new Date(iso).toLocaleTimeString("es-US", {hour:"2-digit", minute:"2-digit", second:"2-digit"}) : "—";
+const lado = s => s === "yes" ? "SÍ (sube)" : "NO (baja)";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+
+function chart(p) {
+  const W = 300, H = 110, pad = 6;
+  const pts = p.ruta || [];
+  const vals = pts.map(x => x[1]).concat([p.entrada, p.meta ?? p.entrada, p.stop ?? p.entrada]);
+  let lo = Math.min(...vals) - 3, hi = Math.max(...vals) + 3;
+  lo = Math.max(0, lo); hi = Math.min(100, hi);
+  const y = v => H - pad - (v - lo) / (hi - lo || 1) * (H - 2*pad);
+  const t0 = pts.length ? pts[0][0] : 0, t1 = pts.length ? pts[pts.length-1][0] : 1;
+  const x = t => pad + (t - t0) / ((t1 - t0) || 1) * (W - 2*pad);
+  const path = pts.map((q,i) => (i ? "L" : "M") + x(q[0]).toFixed(1) + "," + y(q[1]).toFixed(1)).join(" ");
+  const line = (v, col, lbl) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-dasharray="4 3"/>
+     <text x="${W-2}" y="${y(v)-3}" fill="${col}" font-size="10" text-anchor="end">${lbl} ${Math.round(v)}¢</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+    ${line(p.entrada, "#8b94a3", "entrada")}
+    ${p.meta ? line(p.meta, "#2fbf71", "meta") : ""}
+    ${p.stop ? line(p.stop, "#e5534b", "stop") : ""}
+    <path d="${path}" fill="none" stroke="#4c8dff" stroke-width="1.8"/>
+  </svg>`;
+}
+
+async function refresh() {
+  let d;
+  try { d = await (await fetch("/api/estado", {cache:"no-store"})).json(); }
+  catch (e) { $("conn").textContent = "panel sin conexión con el bot"; $("conn").className = "pill bad"; return; }
+
+  const age = d.ultimo_ok ? (Date.now() - new Date(d.ultimo_ok)) / 1000 : 999;
+  $("conn").textContent = age < 5 ? "Kalshi en vivo" : "sin datos de Kalshi";
+  $("conn").className = "pill " + (age < 5 ? "ok" : "bad");
+  $("btc").textContent = d.btc ? "$" + d.btc.toLocaleString("en-US", {maximumFractionDigits:2}) : "—";
+  $("upd").textContent = "actualizado " + hora(d.ahora);
+
+  // estadisticas
+  let h = `<tr><th>Estrategia</th><th>Hoy: op.</th><th>Aciertos</th><th>P&L hoy</th><th>Total: op.</th><th>Aciertos</th><th>Gan. media</th><th>Pérd. media</th><th>P&L total</th><th>Días +</th></tr>`;
+  for (const s of d.estadisticas) {
+    const a = s.hoy, b = s.total;
+    h += `<tr><td>${esc(s.nombre)}${s.activa ? "" : ' <span class="mut">(apagada)</span>'}</td>
+      <td>${a.operaciones}</td><td>${a.aciertos_pct ?? "—"}${a.aciertos_pct != null ? "%" : ""}</td><td class="${cls(a.pnl)}">${money(a.pnl)}</td>
+      <td>${b.operaciones}</td><td>${b.aciertos_pct ?? "—"}${b.aciertos_pct != null ? "%" : ""}</td>
+      <td class="pos">${b.ganancia_media != null ? money(b.ganancia_media) : "—"}</td>
+      <td class="neg">${b.perdida_media != null ? money(b.perdida_media) : "—"}</td>
+      <td class="${cls(b.pnl)}"><b>${money(b.pnl)}</b></td><td>${s.dias_positivos}</td></tr>`;
+  }
+  $("stats").innerHTML = h;
+
+  // abiertas
+  const now = new Date(d.ahora);
+  $("open").innerHTML = d.abiertas.length ? d.abiertas.map(p => {
+    const left = (new Date(p.cierre_mercado) - now) / 1000;
+    const unr = p.bid != null ? p.contratos * (p.bid - p.entrada) / 100 : null;
+    return `<div class="card">
+      <div><b>#${p.id} · ${lado(p.lado)}</b> <span class="mut">${esc(p.nombre)}</span></div>
+      <div class="note">${esc(p.ticker)} · ${p.contratos} contratos · entrada ${c(p.entrada)} · meta ${p.meta ? c(p.meta) : "sin meta"} · stop ${p.stop ? c(p.stop) : "sin stop"}</div>
+      <div>Ahora ${c(p.bid)} · <span class="${cls(unr)}">${money(unr)}</span> · ${p.esperando_resultado ? "esperando resultado…" : "faltan " + mmss(left)}</div>
+      ${chart(p)}
+      ${p.esperando_resultado ? "" : `<button class="sm" onclick="cerrar('papel','${p.id}')">Cerrar ahora a ${c(p.bid)}</button>`}
+    </div>`;
+  }).join("") : '<p class="mut">Ninguna posición abierta.</p>';
+
+  // mercados
+  h = `<tr><th>Ventana</th><th>Faltan</th><th>Precio base (strike)</th><th>SÍ compra / venta</th><th>NO compra / venta</th><th>Prob. modelo SÍ</th></tr>`;
+  for (const m of d.mercados.sort((a,b) => a.seg_restantes - b.seg_restantes)) {
+    h += `<tr><td>${esc(m.ticker)}</td><td>${mmss(m.seg_restantes)}</td>
+      <td>${m.strike ? "$" + m.strike.toLocaleString("en-US", {maximumFractionDigits:2}) : '<span class="mut">—</span>'}</td>
+      <td>${c(m.yes_bid)} / ${c(m.yes_ask)}</td><td>${c(m.no_bid)} / ${c(m.no_ask)}</td>
+      <td>${m.prob_modelo != null ? Math.round(m.prob_modelo*100) + "%" : "—"}</td></tr>`;
+  }
+  $("mkts").innerHTML = d.mercados.length ? h : '<tr><td class="mut">Esperando ventanas abiertas de Kalshi…</td></tr>';
+
+  // cerradas
+  h = `<tr><th>#</th><th>Hora</th><th>Estrategia</th><th>Lado</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>Comisiones</th><th>P&L</th></tr>`;
+  for (const t of d.cerradas) {
+    h += `<tr><td>${t.id}</td><td>${hora(t.cerrada)}</td><td>${esc(t.estrategia)}</td><td>${lado(t.lado)}</td>
+      <td>${c(t.entrada)}</td><td>${c(t.salida)}</td><td>${esc(t.motivo)}</td><td>$${t.comisiones.toFixed(2)}</td>
+      <td class="${cls(t.pnl)}"><b>${money(t.pnl)}</b></td></tr>`;
+  }
+  $("closed").innerHTML = d.cerradas.length ? h : '<tr><td class="mut">Todavía no hay operaciones cerradas.</td></tr>';
+
+  $("errsec").style.display = d.errores.length ? "" : "none";
+  $("errs").innerHTML = d.errores.map(esc).join("<br>");
+  for (const s of d.estadisticas) NOMBRES[s.id] = s.nombre;
+  renderReal(d.real);
+  renderCuenta(d);
+  const u = d.actualizacion;
+  $("ver").textContent = "v" + u.version;
+  $("updestado").textContent = `Versión ${u.version} · ${u.estado}` + (u.ultima_revision ? ` · última revisión ${u.ultima_revision}` : "") + (u.repo ? ` · desde ${u.repo}` : "");
+  if (!ajListo) renderAjustes(d);
+}
+async function post(url) {
+  $("realmsg").textContent = "enviando…";
+  try {
+    const r = await (await fetch(url, {method:"POST"})).json();
+    $("realmsg").textContent = r.saldo != null ? "Conexión correcta. Saldo en Kalshi: $" + r.saldo.toFixed(2)
+      : (r.ok ? "Listo." : "Error: " + (r.error || "desconocido"));
+  } catch (e) { $("realmsg").textContent = "No pude hablar con el bot."; }
+  refresh();
+}
+let ajListo = false;
+const tile = (lbl, val, k) => `<div class="tile"><div class="lbl">${lbl}</div><div class="val ${k || ""}">${val}</div></div>`;
+function renderCuenta(d) {
+  const s = d.sesion, r = d.real, rs = r.sesion;
+  let h = "";
+  if (r.saldo != null) {
+    const val = r.saldo + (r.valor_posiciones || 0);
+    const gan = r.saldo_inicio != null ? val - r.saldo_inicio : null;
+    h += tile("Kalshi · efectivo disponible", "$" + r.saldo.toFixed(2));
+    if (r.valor_posiciones != null) h += tile("Kalshi · valor en posiciones", "$" + r.valor_posiciones.toFixed(2));
+    if (gan != null) h += tile("Kalshi · cambio en esta sesión", money(gan), cls(gan));
+    h += tile("Real · sesión ganado / perdido", `<span class="pos">${money(rs.ganado)}</span> / <span class="neg">${money(rs.perdido)}</span>`);
+  } else {
+    h += tile("Kalshi · saldo", '<span class="mut" style="font-size:13px">pon tu llave para verlo en vivo</span>');
+  }
+  h += tile("Papel · cuenta simulada", "$" + s.cuenta_papel.toFixed(2) + ` <span class="note">(inicio $${s.bankroll})</span>`);
+  h += tile("Papel · ganado esta sesión", money(s.ganado), "pos");
+  h += tile("Papel · perdido esta sesión", s.perdido ? money(s.perdido) : "$0.00", s.perdido ? "neg" : "");
+  h += tile("Papel · neto esta sesión", money(s.neto), cls(s.neto));
+  h += tile("Papel · abierto ahora", money(s.abierto), cls(s.abierto));
+  $("cuenta").innerHTML = h;
+  $("sesnote").textContent = "Sesión = desde que abriste el bot a las " + hora(d.inicio) + ` · ${s.operaciones} operaciones en papel` + (r.saldo != null ? `, ${rs.operaciones} reales` : "") + ". El saldo de Kalshi se actualiza cada 15 segundos.";
+  $("modepill").textContent = r.activado ? (r.parado ? "REAL PARADO" : "DINERO REAL ACTIVO") : "PAPEL · real apagado";
+  $("modepill").className = "pill " + (r.activado && !r.parado ? "bad" : "");
+}
+const v = x => x == null ? "" : x;
+function renderAjustes(d) {
+  ajListo = true;
+  const u = d.actualizacion;
+  $("ajupd").innerHTML = `<div class="row"><label><input type="checkbox" id="u-act" ${u.activado ? "checked" : ""}> Instalar actualizaciones solas (revisa cada ${u.cada_min} min)</label>
+    <label>Código de acceso de GitHub (solo si el repositorio es privado) <input type="text" id="u-token" size="30" placeholder="${u.token_puesto ? "ya puesto · escribe - para borrarlo" : "vacío"}"></label></div>`;
+  const ests = d.ajustes.estrategias, r = d.real;
+  let h = `<tr><th>Estrategia</th><th>Activa</th><th>Monto $</th><th>Meta %</th><th>Stop %</th></tr>`;
+  for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td>${esc(s.nombre)}</td>
+    <td><input type="checkbox" class="a-act" ${s.activa ? "checked" : ""}></td>
+    <td><input type="number" class="a-monto" min="1" step="1" value="${v(s.monto)}"></td>
+    <td><input type="number" class="a-meta" min="1" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
+    <td><input type="number" class="a-stop" min="1" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td></tr>`;
+  $("ajtabla").innerHTML = h;
+  $("ajreal").innerHTML = `
+    <div class="row"><label><input type="checkbox" id="r-act" ${r.activado ? "checked" : ""}> <b>Encender dinero real</b></label>
+      <span class="note">Usa los montos de abajo, y la meta y el stop de cada estrategia de arriba.</span></div>
+    <div class="row">Estrategias con dinero real: ${ests.map(s => `<label><input type="checkbox" class="r-est" value="${esc(s.id)}" ${r.estrategias.includes(s.id) ? "checked" : ""}> ${esc(s.id)}</label>`).join(" ")}</div>
+    <div class="row">
+      <label>Monto por operación $ <input type="number" id="r-monto" min="1" value="${v(r.monto_por_operacion)}"></label>
+      <label>Máx. operaciones/día <input type="number" id="r-max" min="1" value="${v(r.max_operaciones_dia)}"></label>
+      <label>Pérdida máx. del día $ <input type="number" id="r-perd" min="1" value="${v(r.perdida_max_dia)}"></label>
+    </div>
+    <div class="row"><label>Key ID de Kalshi <input type="text" id="r-keyid" size="40" value="${esc(r.llave_id)}"></label>
+      <span class="note">${r.llave_lista ? "Llave privada: puesta ✓" : "Llave privada: falta"}</span></div>
+    <div><textarea id="r-pem" placeholder="${r.llave_lista ? "Llave ya puesta. Pega una nueva solo si quieres cambiarla." : "Pega aquí tu llave privada de Kalshi (-----BEGIN ... PRIVATE KEY----- ...)"}"></textarea></div>`;
+}
+async function guardar() {
+  const est = [...document.querySelectorAll("#ajtabla tr[data-id]")].map(tr => ({
+    id: tr.dataset.id, activa: tr.querySelector(".a-act").checked,
+    monto: tr.querySelector(".a-monto").value, meta_pct: tr.querySelector(".a-meta").value,
+    stop_pct: tr.querySelector(".a-stop").value }));
+  const act = $("r-act").checked;
+  const actualizaciones = { activado: $("u-act").checked, token: $("u-token").value };
+  const real = { activado: act, estrategias: [...document.querySelectorAll(".r-est:checked")].map(x => x.value),
+    monto_por_operacion: $("r-monto").value, max_operaciones_dia: $("r-max").value, perdida_max_dia: $("r-perd").value,
+    llave_id: $("r-keyid").value, llave_pem: $("r-pem").value };
+  if (act && !confirm("Vas a ENCENDER el dinero real. El bot comprará y venderá solo en tu cuenta de Kalshi con $" + real.monto_por_operacion + " por operación. ¿Seguro?")) return;
+  $("ajmsg").textContent = "guardando…";
+  try {
+    const r = await (await fetch("/api/ajustes", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({estrategias: est, real, actualizaciones})})).json();
+    $("ajmsg").textContent = r.ok ? "Guardado ✓" : "No se guardó: " + r.error;
+    $("ajmsg").className = "note " + (r.ok ? "pos" : "neg");
+    if (r.ok) { ajListo = false; $("r-pem").value = ""; }
+  } catch (e) { $("ajmsg").textContent = "No pude hablar con el bot."; }
+}
+async function buscarAct() {
+  $("updestado").textContent = "buscando…";
+  try {
+    const r = await (await fetch("/api/actualizar", {method:"POST"})).json();
+    $("updestado").textContent = r.ok ? r.estado : "Error: " + r.error;
+  } catch (e) { $("updestado").textContent = "El bot se está reiniciando con la versión nueva…"; }
+}
+async function cerrar(tipo, id) {
+  if (tipo === "real" && !confirm("¿Vender ahora esta posición REAL al precio de compra actual?")) return;
+  try {
+    const r = await (await fetch("/api/cerrar", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({tipo, id})})).json();
+    if (!r.ok) alert("No se cerró: " + r.error);
+  } catch (e) { alert("No pude hablar con el bot."); }
+  refresh();
+}
+function statsRows(rows, nombres) {
+  let h = `<tr><th>Estrategia</th><th>Hoy: op.</th><th>Aciertos</th><th>P&L hoy</th><th>Total: op.</th><th>Aciertos</th><th>Gan. media</th><th>Pérd. media</th><th>P&L total</th><th>Días +</th></tr>`;
+  for (const s of rows) {
+    const a = s.hoy, b = s.total;
+    h += `<tr><td>${esc(nombres[s.id] || s.nombre || s.id)}</td>
+      <td>${a.operaciones}</td><td>${a.aciertos_pct ?? "—"}${a.aciertos_pct != null ? "%" : ""}</td><td class="${cls(a.pnl)}">${money(a.pnl)}</td>
+      <td>${b.operaciones}</td><td>${b.aciertos_pct ?? "—"}${b.aciertos_pct != null ? "%" : ""}</td>
+      <td class="pos">${b.ganancia_media != null ? money(b.ganancia_media) : "—"}</td>
+      <td class="neg">${b.perdida_media != null ? money(b.perdida_media) : "—"}</td>
+      <td class="${cls(b.pnl)}"><b>${money(b.pnl)}</b></td><td>${s.dias_positivos}</td></tr>`;
+  }
+  return h;
+}
+let NOMBRES = {};
+function renderReal(r) {
+  if (!r) return;
+  let estado = !r.activado ? '<span class="pill">APAGADO</span> · el bot no usa tu dinero'
+    : (r.parado ? '<span class="pill bad">PARADO</span> · no hace compras nuevas (las ventas a la meta siguen en Kalshi)'
+      : '<span class="pill ok">ENCENDIDO</span> · el bot compra y vende solo con tu dinero');
+  let h = `<div class="big">${estado}</div>
+    <div class="note">Estrategias con dinero real: ${r.estrategias.join(", ") || "ninguna"} · $${r.monto_por_operacion} por operación · máx. ${r.max_operaciones_dia}/día · pérdida máx. del día $${r.perdida_max_dia}</div>
+    <div class="note">Llaves de Kalshi: ${r.llave_lista ? "puestas" : "no puestas"}${r.llave_error ? " · " + esc(r.llave_error) : ""}${r.saldo != null ? " · saldo $" + r.saldo.toFixed(2) : ""}</div>
+    <div>Hoy: ${r.hoy_operaciones} operaciones · <span class="${cls(r.hoy_pnl)}">${money(r.hoy_pnl)}</span> · Total: <span class="${cls(r.total_pnl)}">${money(r.total_pnl)}</span></div>`;
+  if (r.errores.length) h += `<div class="note neg" style="margin-top:6px">${r.errores.map(esc).join("<br>")}</div>`;
+  $("real").innerHTML = h;
+  $("btnparar").style.display = r.parado ? "none" : "";
+  $("btnreanudar").style.display = r.parado ? "" : "none";
+
+  $("realstats").innerHTML = r.estadisticas.length ? statsRows(r.estadisticas, NOMBRES)
+    : '<tr><td class="mut">Todavía no hay operaciones reales.</td></tr>';
+
+  const now = new Date();
+  $("realopen").innerHTML = r.abiertas.length ? r.abiertas.map(p => {
+    const left = (new Date(p.cierre_mercado) - now) / 1000;
+    const vend = (p.vendidos_meta || 0) + (p.ventas || []).reduce((a, x) => a + x[0], 0);
+    return `<div class="card">
+      <div><b>${lado(p.lado)}</b> <span class="mut">${esc(NOMBRES[p.estrategia] || p.estrategia)}</span> <span class="pill bad">REAL</span></div>
+      <div class="note">${esc(p.ticker)} · ${p.contratos} contratos${vend ? ` (${vend} ya vendidos)` : ""} · entrada ${c(p.entrada)} · meta ${p.meta ? c(p.meta) + (p.orden_venta ? " (puesta en Kalshi)" : "") : "sin meta"} · stop ${p.stop ? c(p.stop) : "sin stop"}</div>
+      ${p.meta && !p.orden_venta && !vend ? '<div class="note neg">Sin orden de venta en Kalshi: revísala.</div>' : ""}
+      <div>Ahora ${c(p.bid)} · <span class="${cls(p.pnl_abierto)}">${money(p.pnl_abierto)}</span> · ${left > 0 ? "faltan " + mmss(left) : "esperando resultado…"}</div>
+      ${chart(p)}
+      ${left > 0 ? `<button class="sm danger" onclick="cerrar('real','${p.id}')">Vender ahora a ${c(p.bid)}</button>` : ""}
+    </div>`;
+  }).join("") : '<p class="mut">Ninguna posición real abierta.</p>';
+
+  let t = `<tr><th>Hora</th><th>Estrategia</th><th>Lado</th><th>Contratos</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>P&L</th></tr>`;
+  for (const x of r.cerradas) t += `<tr><td>${hora(x.cerrada)}</td><td>${esc(x.estrategia)}</td><td>${lado(x.lado)}</td><td>${x.contratos}</td>
+    <td>${c(x.entrada)}</td><td>${c(x.salida)}</td><td>${esc(x.motivo)}</td><td class="${cls(x.pnl)}"><b>${money(x.pnl)}</b></td></tr>`;
+  $("realclosed").innerHTML = r.cerradas.length ? t : '<tr><td class="mut">Todavía no hay operaciones reales cerradas.</td></tr>';
+}
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
