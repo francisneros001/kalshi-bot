@@ -1,0 +1,676 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Banco de pruebas EN PAPEL - Kalshi BTC 15 min (KXBTC15M).
+Modo papel por defecto. El modo REAL (real.py) esta APAGADO salvo que lo actives en config.json.
+Solo usa la libreria estandar de Python (no hay que instalar nada con pip).
+
+Reglas de salida (todas las estrategias): meta de ganancia configurable (por defecto +10%),
+SIN stop loss; si no se alcanza la meta, se espera el resultado de la ventana.
+"""
+import csv
+import datetime as dt
+import json
+import math
+import os
+import sys
+import threading
+import time
+import traceback
+import urllib.error
+import urllib.request
+import webbrowser
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from real import RealTrader  # noqa: E402
+from updater import Updater, CODIGO_REINICIO  # noqa: E402
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+CFG_PATH = os.path.join(BASE, "config.json")
+DATA = os.path.join(BASE, "datos")
+os.makedirs(DATA, exist_ok=True)
+STATE_PATH = os.path.join(DATA, "estado.json")
+TRADES_CSV = os.path.join(DATA, "operaciones.csv")
+
+KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
+COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
+HEADERS = {"User-Agent": "kalshi-paper-bot/1.0", "Accept": "application/json"}
+ET = dt.timezone(dt.timedelta(hours=-5))  # hora de Nueva York (invierno)
+
+LOCK = threading.Lock()
+
+
+# ----------------------------------------------------------------- utilidades
+def guardar_seguro(path, texto):
+    """Escribe un archivo aunque Dropbox o el antivirus lo bloqueen un momento."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(texto)
+    for _ in range(20):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(0.25)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(texto)
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+
+
+def anexar_csv(path, cabecera, filas):
+    """Agrega filas a un CSV; si el archivo esta bloqueado, reintenta y nunca detiene el bot."""
+    for _ in range(20):
+        try:
+            new = not os.path.exists(path)
+            with open(path, "a", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                if new:
+                    w.writerow(cabecera)
+                w.writerows(filas)
+            return True
+        except PermissionError:
+            time.sleep(0.25)
+    return False
+
+
+def mantener_despierta():
+    """Evita que Windows se suspenda mientras el bot corre (la pantalla si puede apagarse)."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)
+            log("Windows no se suspendera mientras el bot este abierto.")
+        except Exception:
+            pass
+
+
+def log(msg):
+    stamp = dt.datetime.now().strftime("%H:%M:%S")
+    try:
+        print(f"[{stamp}] {msg}", flush=True)
+    except UnicodeEncodeError:
+        print(f"[{stamp}] " + msg.encode("ascii", "replace").decode(), flush=True)
+
+
+def load_cfg():
+    with open(CFG_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def get_json(url, timeout=5):
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def parse_time(s):
+    if not s:
+        return None
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def now_utc():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def today_et():
+    return now_utc().astimezone(ET).strftime("%Y-%m-%d")
+
+
+def cents(m, key):
+    """Precio en centavos. Acepta el formato viejo (entero) y el nuevo (*_dollars)."""
+    v = m.get(key)
+    if isinstance(v, (int, float)) and v > 0:
+        return float(v)
+    d = m.get(key + "_dollars")
+    try:
+        d = float(d)
+        if d > 0:
+            return d * 100.0
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
+def quotes(m):
+    yb, ya = cents(m, "yes_bid"), cents(m, "yes_ask")
+    nb, na = cents(m, "no_bid"), cents(m, "no_ask")
+    if nb is None and ya is not None:
+        nb = 100.0 - ya
+    if na is None and yb is not None:
+        na = 100.0 - yb
+    return {"yes_bid": yb, "yes_ask": ya, "no_bid": nb, "no_ask": na}
+
+
+def fee(contracts, price_c):
+    """Comision de Kalshi (taker): redondeo hacia arriba de 0.07 * C * P * (1-P), en dolares."""
+    p = price_c / 100.0
+    return math.ceil(0.07 * contracts * p * (1 - p) * 100 - 1e-9) / 100.0
+
+
+def norm_cdf(x):
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+# ------------------------------------------------------------------- el bot
+class PaperBot:
+    def __init__(self):
+        self.cfg = load_cfg()
+        self.btc = None
+        self.btc_hist = deque()          # (epoch, precio) ultimos 15 min
+        self.markets = {}                # ticker -> info para el panel
+        self.strike_seen = {}            # ticker -> BTC al abrir (si Kalshi no da strike)
+        self.positions = {}              # id -> posicion abierta
+        self.closed = []                 # operaciones cerradas
+        self.traded = set()              # (estrategia, ticker) ya operados
+        self.errors = deque(maxlen=20)
+        self.last_ok = None
+        self.started = now_utc().isoformat()
+        self.next_id = 1
+        self._last_settle_check = {}
+        self._pending_real = []
+        self._last_real_manage = 0
+        self._quotes = {}
+        self._load_state()
+        self.real = RealTrader(BASE, DATA, log, today_et, now_utc, parse_time)
+        self.real.update_cfg(self.cfg)
+        self.upd = Updater(BASE, log)
+        self.upd.update_cfg(self.cfg)
+
+    # ---------- persistencia
+    def _load_state(self):
+        if not os.path.exists(STATE_PATH):
+            return
+        try:
+            with open(STATE_PATH, encoding="utf-8") as f:
+                st = json.load(f)
+            self.positions = st.get("positions", {})
+            self.closed = st.get("closed", [])
+            self.traded = set(tuple(x) for x in st.get("traded", []))
+            self.next_id = st.get("next_id", 1)
+            log(f"Estado recuperado: {len(self.positions)} abiertas, {len(self.closed)} cerradas")
+        except Exception as e:
+            log(f"No pude leer estado.json ({e}); empiezo de cero")
+
+    def _save_state(self):
+        st = {"positions": self.positions, "closed": self.closed,
+              "traded": [list(x) for x in self.traded], "next_id": self.next_id}
+        guardar_seguro(STATE_PATH, json.dumps(st))
+
+    # ---------- datos de mercado
+    def fetch_btc(self):
+        d = get_json(COINBASE)
+        px = float(d["price"])
+        t = time.time()
+        self.btc = px
+        self.btc_hist.append((t, px))
+        while self.btc_hist and t - self.btc_hist[0][0] > 900:
+            self.btc_hist.popleft()
+
+    def sigma_per_sec(self):
+        h = list(self.btc_hist)
+        acc, n = 0.0, 0
+        for (t0, p0), (t1, p1) in zip(h, h[1:]):
+            d = t1 - t0
+            if d <= 0 or p0 <= 0:
+                continue
+            r = math.log(p1 / p0)
+            acc += r * r / d
+            n += 1
+        if n < 30:
+            return 0.00008  # valor por defecto aprox. para BTC
+        return max(math.sqrt(acc / n), 0.00002)
+
+    def model_prob(self, strike, secs_left):
+        """Probabilidad de que BTC cierre >= strike (lado SI)."""
+        if not self.btc or not strike or secs_left <= 0:
+            return None
+        s = self.sigma_per_sec() * math.sqrt(secs_left)
+        return norm_cdf(math.log(self.btc / strike) / s)
+
+    def fetch_markets(self):
+        serie = self.cfg.get("serie", "KXBTC15M")
+        d = get_json(f"{KALSHI}/markets?series_ticker={serie}&status=open&limit=20")
+        return d.get("markets", [])
+
+    # ---------- ciclo principal (cada segundo)
+    def tick(self):
+        self.cfg = load_cfg()
+        self.real.update_cfg(self.cfg)
+        try:
+            self.fetch_btc()
+        except Exception as e:
+            self.errors.append(f"{dt.datetime.now():%H:%M:%S} BTC: {e}")
+        mkts = self.fetch_markets()
+        self.last_ok = now_utc().isoformat()
+        now = now_utc()
+        seen = {}
+        tick_rows = []
+        for m in mkts:
+            tk = m.get("ticker")
+            close = parse_time(m.get("close_time"))
+            opent = parse_time(m.get("open_time"))
+            if not tk or not close:
+                continue
+            secs_left = (close - now).total_seconds()
+            if secs_left <= 0:
+                continue
+            q = quotes(m)
+            strike = m.get("floor_strike") or m.get("cap_strike")
+            if not strike:
+                if tk not in self.strike_seen and opent and 0 <= (now - opent).total_seconds() <= 10 and self.btc:
+                    self.strike_seen[tk] = self.btc
+                strike = self.strike_seen.get(tk)
+            try:
+                strike = float(strike) if strike else None
+            except (TypeError, ValueError):
+                strike = None
+            p = self.model_prob(strike, secs_left)
+            seen[tk] = {"ticker": tk, "titulo": m.get("title") or m.get("yes_sub_title") or tk,
+                        "seg_restantes": int(secs_left), "cierre": close.isoformat(),
+                        "strike": strike, "prob_modelo": p, **q}
+            tick_rows.append([now.isoformat(), tk, int(secs_left), q["yes_bid"], q["yes_ask"],
+                              q["no_bid"], q["no_ask"], self.btc, strike,
+                              round(p, 4) if p is not None else ""])
+            self._quotes[tk] = q
+            with LOCK:
+                self._manage_positions(tk, q, now)
+                self._entries(tk, q, secs_left, p, close)
+        with LOCK:
+            self.markets = seen
+            self._settle(now)
+        self._write_ticks(tick_rows)
+        # dinero real: fuera del candado para no frenar el panel
+        pend, self._pending_real = self._pending_real, []
+        for args in pend:
+            try:
+                self.real.entrar(*args)
+            except Exception as e:
+                self.real._err(f"entrada: {e}")
+        try:
+            self.real.refrescar_saldo()
+        except Exception as e:
+            self.real._err(f"saldo: {e}")
+        if self.real.positions:
+            try:
+                self.real.vigilar(self._quotes)
+            except Exception as e:
+                self.real._err(f"stop: {e}")
+        if self.real.positions and time.time() - self._last_real_manage >= 3:
+            self._last_real_manage = time.time()
+            try:
+                self.real.gestionar()
+            except Exception as e:
+                self.real._err(f"gestion: {e}")
+
+    def _write_ticks(self, rows):
+        if not rows:
+            return
+        path = os.path.join(DATA, f"ticks_{today_et()}.csv")
+        anexar_csv(path, ["hora_utc", "ticker", "seg_restantes", "si_bid", "si_ask", "no_bid",
+                          "no_ask", "btc", "strike", "prob_modelo"], rows)
+
+    # ---------- entradas
+    def _count_today(self, sid):
+        d = today_et()
+        n = sum(1 for c in self.closed if c["estrategia"] == sid and c["dia"] == d)
+        n += sum(1 for p in self.positions.values() if p["estrategia"] == sid and p["dia"] == d)
+        return n
+
+    def _entries(self, tk, q, secs_left, p, close):
+        for s in self.cfg.get("estrategias", []):
+            if not s.get("activa", True):
+                continue
+            sid = s["id"]
+            if (sid, tk) in self.traded:
+                continue
+            if not (s.get("seg_min", 0) <= secs_left <= s.get("seg_max", 900)):
+                continue
+            lim = s.get("max_por_dia")
+            if lim and self._count_today(sid) >= lim:
+                continue
+            lo, hi = s.get("precio_min", 1), s.get("precio_max", 99)
+            side = None
+            if s["tipo"] == "favorito":
+                for sd in ("yes", "no"):
+                    a = q[f"{sd}_ask"]
+                    if a is not None and lo <= a <= hi:
+                        side = sd
+                        break
+            elif s["tipo"] == "modelo":
+                if p is None:
+                    continue
+                best = 0
+                for sd, prob in (("yes", p), ("no", 1 - p)):
+                    a = q[f"{sd}_ask"]
+                    if a is None or not (lo <= a <= hi):
+                        continue
+                    edge = prob - a / 100.0
+                    if edge >= s.get("ventaja_min", 0.05) and edge > best:
+                        best, side = edge, sd
+            if side:
+                self._open(s, tk, side, q[f"{side}_ask"], close, p)
+
+    def _open(self, s, tk, side, ask, close, p):
+        stake = s.get("monto")
+        if not stake:
+            stake = self.cfg.get("bankroll", 500) * self.cfg.get("tamano_pct", 2) / 100.0
+        qty = int(float(stake) // (ask / 100.0))
+        if qty < 1:
+            return
+        meta = s.get("meta_pct")
+        target = min(ask * (1 + meta / 100.0), 99.0) if meta else None
+        stop_pct = s.get("stop_pct")
+        stop = max(ask * (1 - stop_pct / 100.0), 1.0) if stop_pct else None
+        pid = str(self.next_id)
+        self.next_id += 1
+        self.positions[pid] = {
+            "id": pid, "estrategia": s["id"], "nombre": s.get("nombre", s["id"]), "ticker": tk,
+            "lado": side, "entrada": ask, "contratos": qty, "comision_entrada": fee(qty, ask),
+            "meta": target, "stop": stop, "abierta": now_utc().isoformat(), "cierre_mercado": close.isoformat(),
+            "dia": today_et(), "prob_modelo": p, "ruta": [], "bid": None, "esperando_resultado": False,
+        }
+        self.traded.add((s["id"], tk))
+        if self.real.activado:
+            self._pending_real.append((s, tk, side, ask, close))
+        log(f"ABRE #{pid} {s['id']} {tk} {side.upper()} {qty} @ {ask:.0f}c meta {target and round(target)} stop {stop and round(stop)}")
+        self._save_state()
+
+    # ---------- gestion de posiciones
+    def _manage_positions(self, tk, q, now):
+        for pid, pos in list(self.positions.items()):
+            if pos["ticker"] != tk or pos["esperando_resultado"]:
+                continue
+            bid = q[f"{pos['lado']}_bid"]
+            pos["bid"] = bid
+            if bid is not None:
+                t = int(now.timestamp())
+                if not pos["ruta"] or pos["ruta"][-1][0] != t:
+                    pos["ruta"].append([t, bid])
+                    if len(pos["ruta"]) > 1000:
+                        pos["ruta"] = pos["ruta"][-1000:]
+            if pos["meta"] and bid is not None and bid >= pos["meta"]:
+                self._close(pid, bid, "meta", fee(pos["contratos"], bid))
+            elif pos.get("stop") and bid is not None and bid <= pos["stop"]:
+                self._close(pid, bid, "stop", fee(pos["contratos"], bid))
+
+    def cerrar_manual(self, pid):
+        with LOCK:
+            pos = self.positions.get(pid)
+            if not pos:
+                return {"ok": False, "error": "esa posicion ya no esta abierta"}
+            if pos["esperando_resultado"] or pos.get("bid") is None:
+                return {"ok": False, "error": "no hay precio de compra ahora; espera el resultado"}
+            self._close(pid, pos["bid"], "manual", fee(pos["contratos"], pos["bid"]))
+            return {"ok": True}
+
+    def _settle(self, now):
+        for pid, pos in list(self.positions.items()):
+            close = parse_time(pos["cierre_mercado"])
+            if now < close:
+                continue
+            pos["esperando_resultado"] = True
+            last = self._last_settle_check.get(pid, 0)
+            if time.time() - last < 10:
+                continue
+            self._last_settle_check[pid] = time.time()
+            try:
+                m = get_json(f"{KALSHI}/markets/{pos['ticker']}").get("market", {})
+            except Exception as e:
+                self.errors.append(f"{dt.datetime.now():%H:%M:%S} resultado {pos['ticker']}: {e}")
+                continue
+            res = (m.get("result") or "").lower()
+            if res in ("yes", "no"):
+                px = 100.0 if res == pos["lado"] else 0.0
+                self._close(pid, px, f"resultado {'SI' if res == 'yes' else 'NO'}", 0.0)
+
+    def _close(self, pid, px, motivo, fee_out):
+        pos = self.positions.pop(pid)
+        qty = pos["contratos"]
+        pnl = qty * (px - pos["entrada"]) / 100.0 - pos["comision_entrada"] - fee_out
+        rec = {k: pos.get(k) for k in ("id", "estrategia", "nombre", "ticker", "lado", "entrada",
+                                       "contratos", "meta", "stop", "abierta", "dia", "prob_modelo")}
+        rec.update({"salida": px, "motivo": motivo, "cerrada": now_utc().isoformat(),
+                    "comisiones": round(pos["comision_entrada"] + fee_out, 2),
+                    "pnl": round(pnl, 2), "gano": pnl > 0})
+        self.closed.append(rec)
+        log(f"CIERRA #{pid} {pos['estrategia']} {motivo} @ {px:.0f}c  P&L ${pnl:+.2f}")
+        cols = ["dia", "id", "estrategia", "ticker", "lado", "entrada", "salida", "contratos",
+                "meta", "stop", "motivo", "comisiones", "pnl", "abierta", "cerrada", "prob_modelo"]
+        anexar_csv(TRADES_CSV, cols, [[rec.get(c) for c in cols]])
+        self._save_state()
+
+    # ---------- estadisticas
+    def stats(self):
+        out = []
+        d = today_et()
+        for s in self.cfg.get("estrategias", []):
+            row = {"id": s["id"], "nombre": s.get("nombre", s["id"]), "activa": s.get("activa", True)}
+            for label, items in (("hoy", [c for c in self.closed if c["estrategia"] == s["id"] and c["dia"] == d]),
+                                 ("total", [c for c in self.closed if c["estrategia"] == s["id"]])):
+                wins = [c["pnl"] for c in items if c["pnl"] > 0]
+                losses = [c["pnl"] for c in items if c["pnl"] <= 0]
+                row[label] = {
+                    "operaciones": len(items),
+                    "aciertos_pct": round(100 * len(wins) / len(items)) if items else None,
+                    "pnl": round(sum(c["pnl"] for c in items), 2),
+                    "ganancia_media": round(sum(wins) / len(wins), 2) if wins else None,
+                    "perdida_media": round(sum(losses) / len(losses), 2) if losses else None,
+                }
+            days = {}
+            for c in self.closed:
+                if c["estrategia"] == s["id"]:
+                    days[c["dia"]] = days.get(c["dia"], 0) + c["pnl"]
+            row["dias_positivos"] = f"{sum(1 for v in days.values() if v > 0)} de {len(days)}"
+            lim = s.get("max_por_dia")
+            if not s.get("activa", True):
+                row["estado"] = "apagada"
+            elif lim and self._count_today(s["id"]) >= lim:
+                row["estado"] = f"llego al maximo del dia ({int(lim)}); vuelve a las 12:00 a.m."
+            elif any(p["estrategia"] == s["id"] for p in self.positions.values()):
+                row["estado"] = "en una operacion"
+            else:
+                row["estado"] = "buscando entrada"
+            out.append(row)
+        return out
+
+    def _sesion(self):
+        items = [c for c in self.closed if c.get("cerrada", "") >= self.started]
+        g = sum(c["pnl"] for c in items if c["pnl"] > 0)
+        l = sum(c["pnl"] for c in items if c["pnl"] <= 0)
+        bank = self.cfg.get("bankroll", 500)
+        total = sum(c["pnl"] for c in self.closed)
+        abierto = sum(p["contratos"] * ((p.get("bid") or p["entrada"]) - p["entrada"]) / 100.0
+                      for p in self.positions.values())
+        return {"operaciones": len(items), "ganado": round(g, 2), "perdido": round(l, 2), "neto": round(g + l, 2),
+                "cuenta_papel": round(bank + total, 2), "abierto": round(abierto, 2), "bankroll": bank}
+
+    def snapshot(self):
+        with LOCK:
+            return {
+                "ahora": now_utc().isoformat(), "inicio": self.started, "ultimo_ok": self.last_ok,
+                "btc": self.btc, "sigma": self.sigma_per_sec(), "mercados": list(self.markets.values()),
+                "abiertas": list(self.positions.values()), "cerradas": self.closed[-50:][::-1],
+                "estadisticas": self.stats(), "errores": list(self.errors)[-5:],
+                "serie": self.cfg.get("serie", "KXBTC15M"),
+                "real": self.real.snapshot(),
+                "actualizacion": self.upd.snapshot(),
+                "sesion": self._sesion(),
+                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia")}
+                                            for s in self.cfg.get("estrategias", [])]},
+            }
+
+    def run(self):
+        log(f"Bot iniciado (version {self.upd.version}).")
+        while True:
+            t0 = time.time()
+            try:
+                self.tick()
+            except urllib.error.HTTPError as e:
+                self.errors.append(f"{dt.datetime.now():%H:%M:%S} Kalshi HTTP {e.code}")
+                if e.code == 429:
+                    time.sleep(5)
+            except Exception as e:
+                self.errors.append(f"{dt.datetime.now():%H:%M:%S} {type(e).__name__}: {e}")
+                traceback.print_exc()
+            try:
+                self.upd.update_cfg(self.cfg)
+                self.upd.tick()
+            except Exception as e:
+                self.errors.append(f"{dt.datetime.now():%H:%M:%S} actualizador: {e}")
+            if self.upd.reiniciar:
+                with LOCK:
+                    self._save_state()
+                os._exit(CODIGO_REINICIO)
+            time.sleep(max(0.0, self.cfg.get("intervalo_seg", 1) - (time.time() - t0)))
+
+
+# ------------------------------------------------------------------- panel
+BOT = None
+SAVE_LOCK = threading.Lock()
+
+
+def _num(v, lo, hi, allow_none=False):
+    if v in (None, "", "sin", "no"):
+        if allow_none:
+            return None
+        raise ValueError("falta un numero")
+    x = float(v)
+    if not (lo <= x <= hi):
+        raise ValueError(f"{x:g} fuera del rango {lo:g}-{hi:g}")
+    return round(x, 2)
+
+
+def guardar_ajustes(body):
+    """Guarda en config.json lo que se cambia desde el panel."""
+    with SAVE_LOCK:
+        try:
+            cfg = load_cfg()
+            by_id = {s["id"]: s for s in cfg.get("estrategias", [])}
+            for e in body.get("estrategias", []):
+                s = by_id.get(e.get("id"))
+                if not s:
+                    continue
+                s["activa"] = bool(e.get("activa"))
+                s["monto"] = _num(e.get("monto"), 1, 10000)
+                s["meta_pct"] = _num(e.get("meta_pct"), 1, 500, allow_none=True)
+                s["stop_pct"] = _num(e.get("stop_pct"), 1, 99, allow_none=True)
+                if "max_por_dia" in e:
+                    s["max_por_dia"] = _num(e.get("max_por_dia"), 1, 100000, allow_none=True)
+            ub = body.get("actualizaciones")
+            if isinstance(ub, dict):
+                uc = cfg.setdefault("actualizaciones", {})
+                uc["activado"] = bool(ub.get("activado", True))
+                tok = str(ub.get("token") or "").strip()
+                if tok == "-":
+                    uc["token"] = ""
+                elif tok:
+                    uc["token"] = tok
+                BOT.upd.update_cfg(cfg)
+            rb = body.get("real")
+            if isinstance(rb, dict):
+                rc = cfg.setdefault("real", {})
+                rc["estrategias"] = [x for x in rb.get("estrategias", []) if x in by_id]
+                rc["monto_por_operacion"] = _num(rb.get("monto_por_operacion"), 1, 10000)
+                rc["max_operaciones_dia"] = int(_num(rb.get("max_operaciones_dia"), 1, 500))
+                rc["perdida_max_dia"] = _num(rb.get("perdida_max_dia"), 1, 100000)
+                rc["activado"] = bool(rb.get("activado"))
+                if rb.get("llave_id"):
+                    rc["llave_id"] = str(rb["llave_id"]).strip()
+                pem = (rb.get("llave_pem") or "").strip()
+                if pem:
+                    if "-----BEGIN" not in pem or "PRIVATE KEY-----" not in pem:
+                        raise ValueError("la llave privada no tiene el formato correcto (-----BEGIN ... PRIVATE KEY-----)")
+                    with open(os.path.join(BASE, rc.get("archivo_llave", "kalshi_llave.pem")), "w", encoding="utf-8") as f:
+                        f.write(pem + "\n")
+                    BOT.real.key = None
+                if rc["activado"] and not (rc.get("llave_id") and os.path.exists(
+                        os.path.join(BASE, rc.get("archivo_llave", "kalshi_llave.pem")))):
+                    raise ValueError("para encender el modo real primero pon tu Key ID y tu llave privada")
+            guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
+            BOT.real.update_cfg(cfg)
+            log("Ajustes guardados desde el panel")
+            return {"ok": True}
+        except (ValueError, TypeError) as e:
+            return {"ok": False, "error": str(e)}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype):
+        data = body.encode("utf-8") if isinstance(body, str) else body
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path.startswith("/api/estado"):
+            self._send(200, json.dumps(BOT.snapshot()), "application/json; charset=utf-8")
+        elif self.path in ("/", "/index.html"):
+            with open(os.path.join(BASE, "panel.html"), encoding="utf-8") as f:
+                self._send(200, f.read(), "text/html; charset=utf-8")
+        else:
+            self._send(404, "no encontrado", "text/plain; charset=utf-8")
+
+    def do_POST(self):
+        r = BOT.real
+        if self.path == "/api/parar":
+            r.parar()
+            out = {"ok": True}
+        elif self.path == "/api/reanudar":
+            r.reanudar()
+            out = {"ok": True}
+        elif self.path == "/api/probar":
+            out = r.probar_conexion()
+        elif self.path == "/api/actualizar":
+            out = BOT.upd.revisar(instalar=True)
+        elif self.path in ("/api/ajustes", "/api/cerrar"):
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+            except Exception:
+                body = None
+            if not isinstance(body, dict):
+                out = {"ok": False, "error": "datos invalidos"}
+            elif self.path == "/api/ajustes":
+                out = guardar_ajustes(body)
+            elif body.get("tipo") == "real":
+                out = r.cerrar_manual(str(body.get("id")))
+            else:
+                out = BOT.cerrar_manual(str(body.get("id")))
+        else:
+            self._send(404, "no encontrado", "text/plain; charset=utf-8")
+            return
+        self._send(200, json.dumps(out), "application/json; charset=utf-8")
+
+
+def main():
+    global BOT
+    BOT = PaperBot()
+    threading.Thread(target=BOT.run, daemon=True).start()
+    cfg = BOT.cfg
+    host, port = cfg.get("host", "127.0.0.1"), int(cfg.get("puerto", 8080))
+    srv = ThreadingHTTPServer((host, port), Handler)
+    mantener_despierta()
+    url = f"http://localhost:{port}"
+    log(f"Panel en {url}  (cierra esta ventana para detener el bot)")
+    if host in ("127.0.0.1", "localhost") and "--sin-navegador" not in sys.argv:
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        log("Detenido.")
+
+
+if __name__ == "__main__":
+    main()
