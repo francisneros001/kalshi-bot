@@ -59,7 +59,7 @@
   <section>
     <h2>Ajustes (se guardan aquí, sin tocar config.json)</h2>
     <div class="scroll"><table id="ajtabla"></table></div>
-    <p class="note">Monto = dólares por operación. Meta % vacía = sin meta (sales tú con "Cerrar ahora" o se espera el resultado). Stop % vacío = sin stop loss. Los cambios aplican a las operaciones nuevas.</p>
+    <p class="note">Monto = dólares por operación. Meta % vacía = sin meta (sales tú con "Cerrar ahora" o se espera el resultado). Stop % vacío = sin stop loss. Máx./día vacío = sin límite (prueba las 24 horas). Los cambios aplican a las operaciones nuevas.</p>
     <h2 style="margin-top:16px">Dinero real</h2>
     <div id="ajreal"></div>
     <h2 style="margin-top:16px">Actualizaciones automáticas</h2>
@@ -161,7 +161,7 @@ async function refresh() {
   let h = `<tr><th>Estrategia</th><th>Hoy: op.</th><th>Aciertos</th><th>P&L hoy</th><th>Total: op.</th><th>Aciertos</th><th>Gan. media</th><th>Pérd. media</th><th>P&L total</th><th>Días +</th></tr>`;
   for (const s of d.estadisticas) {
     const a = s.hoy, b = s.total;
-    h += `<tr><td>${esc(s.nombre)}${s.activa ? "" : ' <span class="mut">(apagada)</span>'}</td>
+    h += `<tr><td>${esc(s.nombre)}<div class="note">${esc(s.estado || "")}</div></td>
       <td>${a.operaciones}</td><td>${a.aciertos_pct ?? "—"}${a.aciertos_pct != null ? "%" : ""}</td><td class="${cls(a.pnl)}">${money(a.pnl)}</td>
       <td>${b.operaciones}</td><td>${b.aciertos_pct ?? "—"}${b.aciertos_pct != null ? "%" : ""}</td>
       <td class="pos">${b.ganancia_media != null ? money(b.ganancia_media) : "—"}</td>
@@ -254,12 +254,13 @@ function renderAjustes(d) {
   $("ajupd").innerHTML = `<div class="row"><label><input type="checkbox" id="u-act" ${u.activado ? "checked" : ""}> Instalar actualizaciones solas (revisa cada ${u.cada_min} min)</label>
     <label>Código de acceso de GitHub (solo si el repositorio es privado) <input type="text" id="u-token" size="30" placeholder="${u.token_puesto ? "ya puesto · escribe - para borrarlo" : "vacío"}"></label></div>`;
   const ests = d.ajustes.estrategias, r = d.real;
-  let h = `<tr><th>Estrategia</th><th>Activa</th><th>Monto $</th><th>Meta %</th><th>Stop %</th></tr>`;
+  let h = `<tr><th>Estrategia</th><th>Activa</th><th>Monto $</th><th>Meta %</th><th>Stop %</th><th>Máx./día</th></tr>`;
   for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td>${esc(s.nombre)}</td>
     <td><input type="checkbox" class="a-act" ${s.activa ? "checked" : ""}></td>
     <td><input type="number" class="a-monto" min="1" step="1" value="${v(s.monto)}"></td>
     <td><input type="number" class="a-meta" min="1" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
-    <td><input type="number" class="a-stop" min="1" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td></tr>`;
+    <td><input type="number" class="a-stop" min="1" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td>
+    <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>`;
   $("ajtabla").innerHTML = h;
   $("ajreal").innerHTML = `
     <div class="row"><label><input type="checkbox" id="r-act" ${r.activado ? "checked" : ""}> <b>Encender dinero real</b></label>
@@ -278,7 +279,7 @@ async function guardar() {
   const est = [...document.querySelectorAll("#ajtabla tr[data-id]")].map(tr => ({
     id: tr.dataset.id, activa: tr.querySelector(".a-act").checked,
     monto: tr.querySelector(".a-monto").value, meta_pct: tr.querySelector(".a-meta").value,
-    stop_pct: tr.querySelector(".a-stop").value }));
+    stop_pct: tr.querySelector(".a-stop").value, max_por_dia: tr.querySelector(".a-max").value }));
   const act = $("r-act").checked;
   const actualizaciones = { activado: $("u-act").checked, token: $("u-token").value };
   const real = { activado: act, estrategias: [...document.querySelectorAll(".r-est:checked")].map(x => x.value),
