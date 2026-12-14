@@ -47,30 +47,30 @@ NUEVAS = [
     {"id": "favorito_espera_horario", "nombre": "Favorito 75-85c esperando, sin 9am-3pm",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "horas_excluidas": [[9, 15]]},
-    {"id": "stop_tiempo", "nombre": "E5 \u00b7 Stop por tiempo (I6)",
+    {"id": "escalon_90_95", "nombre": "E7 \u00b7 Hasta el final + stop escalonado 90/95",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
-     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True},
-    {"id": "stop_tiempo_candado", "nombre": "E6 \u00b7 Stop por tiempo + candado (I6+I8d)",
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "escalones": [90, 95]},
+    {"id": "escalon_90_95_stop50", "nombre": "E8 \u00b7 Como E7 + stop a -50%",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
-     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True, "candado": 92},
+     "meta_pct": None, "stop_pct": 50, "monto": 10, "max_por_dia": None, "escalones": [90, 95]},
 ]
+
+# Estrategias retiradas: se quitan solas de config.json (su historial se queda)
+RETIRAR = ["favorito", "stop_tiempo", "stop_tiempo_candado"]
 
 # Nombre (con su numero, en orden) y explicacion de cada prueba. Se aplican solos a config.json.
 NOMBRES = {
-    "favorito": ("E1 \u00b7 Favorito con meta +10%",
-                 "Compra el lado que cuesta 75-85c cuando faltan 9-11 min y vende en cuanto sube +10%."),
     "favorito_espera": ("E2 \u00b7 Favorito hasta el final",
-                        "Misma entrada que E1, pero no vende: espera el resultado de la ventana (gana $1 o $0 por contrato)."),
+                        "Compra el lado que cuesta 75-85c cuando faltan 9-11 min y no vende: espera el resultado (gana $1 o $0 por contrato)."),
     "modelo": ("E3 \u00b7 Modelo con ventaja",
                "Compra entre 30-80c cuando el modelo de BTC ve 5 puntos o mas de ventaja sobre el precio; vende a +10%."),
     "favorito_espera_horario": ("E4 \u00b7 Favorito hasta el final, sin 9am-3pm",
                                 "Igual que E2, pero no opera de 9 a.m. a 3 p.m. (hora de Nueva York)."),
-    "stop_tiempo": ("E5 \u00b7 Stop por tiempo (I6)",
-                    "Entrada de E1. Sin stop si quedan mas de 5 min; de 5 a 2 min vende si baja a 50c o menos; "
-                    "en los ultimos 2 min vende si baja a 60c o menos. Si no, espera el resultado."),
-    "stop_tiempo_candado": ("E6 \u00b7 Stop por tiempo + candado (I6+I8d)",
-                            "Como E5, y ademas: si el precio llega a 92c y despues baja hasta tu precio de entrada, vende. "
-                            "Es la salida que elegiste para el bot real."),
+    "escalon_90_95": ("E7 \u00b7 Hasta el final + stop escalonado 90/95",
+                      "Entrada de E2 y espera el resultado, pero si el precio llega a 90c pone un stop en 90c "
+                      "(vende si baja de 90c); si llega a 95c sube el stop a 95c (vende si baja de 95c)."),
+    "escalon_90_95_stop50": ("E8 \u00b7 Como E7 + stop a -50%",
+                             "Igual que E7, y ademas vende si el precio cae a la mitad de lo que pagaste (perdida de 50%)."),
 }
 
 
@@ -191,8 +191,19 @@ def asegurar_estrategias():
         cfg = load_cfg()
         ests = cfg.setdefault("estrategias", [])
         ids = {e["id"] for e in ests}
-        nuevas = [dict(n) for n in NUEVAS if n["id"] not in ids and n["id"] not in cfg.get("estrategias_retiradas", [])]
-        cambio = bool(nuevas)
+        ret = cfg.setdefault("estrategias_retiradas", [])
+        cambio = False
+        for r in RETIRAR:
+            if r not in ret:
+                ret.append(r)
+                cambio = True
+        if any(e["id"] in RETIRAR for e in ests):
+            ests[:] = [e for e in ests if e["id"] not in RETIRAR]
+            log("Estrategias retiradas: " + ", ".join(RETIRAR))
+            cambio = True
+        ids = {e["id"] for e in ests}
+        nuevas = [dict(n) for n in NUEVAS if n["id"] not in ids and n["id"] not in ret]
+        cambio = cambio or bool(nuevas)
         if nuevas:
             ests.extend(nuevas)
             log("Estrategia nueva agregada: " + ", ".join(n["nombre"] for n in nuevas))
@@ -465,11 +476,20 @@ class PaperBot:
                     pos["ruta"].append([t, bid])
                     if len(pos["ruta"]) > 1000:
                         pos["ruta"] = pos["ruta"][-1000:]
+            esc_s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == pos["estrategia"]), {})
+            if esc_s.get("escalones") and bid is not None:
+                piso = pos.get("piso")
+                if piso and bid < piso:
+                    self._close(pid, bid, f"stop escalonado (llego a {piso:.0f}c y bajo)", fee(pos["contratos"], bid))
+                    continue
+                for nivel in esc_s["escalones"]:
+                    if bid >= nivel and (piso or 0) < nivel:
+                        pos["piso"] = piso = float(nivel)
             if pos["meta"] and bid is not None and bid >= pos["meta"]:
                 # una orden limite de venta a la meta se llena a la meta, aunque el precio salte mas arriba
                 self._close(pid, pos["meta"], "meta", fee(pos["contratos"], pos["meta"]))
             elif pos.get("stop") and bid is not None and bid <= pos["stop"]:
-                self._close(pid, bid, "stop", fee(pos["contratos"], bid))
+                self._close(pid, bid, "stop -%d%%" % round(100 - 100 * pos["stop"] / pos["entrada"]) if pos.get("stop") else "stop", fee(pos["contratos"], bid))
             elif bid is not None:
                 s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == pos["estrategia"]), {})
                 tope = s.get("candado")

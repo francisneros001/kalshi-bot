@@ -1,8 +1,8 @@
 {
-  "version": "1.3.5",
-  "nota": "Estrategias con numero y explicacion (E1-E6). Nuevas en papel: E5 stop por tiempo (I6) y E6 stop por tiempo + candado (I6+I8d).",
+  "version": "1.3.6",
+  "nota": "Nuevas en papel: E7 (hasta el final + stop escalonado 90/95) y E8 (E7 + stop a -50%). Se retiran E1, E5 y E6 (su historial se queda).",
   "archivos": {
-    "bot.py": "fb64e1fdeeae4d512990d7468466c0568d0d6282626c5697a951657b67d76826",
+    "bot.py": "077e564dd91198cd5cd876db6b71c94a683f513c440c15b3ed77c66d32008d7d",
     "panel.html": "20b85fc30c958b6ad1f651c068b1510756055fd18fd0e811adcc615f414ab3fe"
   }
 }
