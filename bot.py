@@ -6,7 +6,8 @@ Modo papel por defecto. El modo REAL (real.py) esta APAGADO salvo que lo actives
 Solo usa la libreria estandar de Python (no hay que instalar nada con pip).
 
 Reglas de salida (todas las estrategias): meta de ganancia configurable (por defecto +10%),
-SIN stop loss; si no se alcanza la meta, se espera el resultado de la ventana.
+stop opcional; si no se alcanza la meta, se espera el resultado. La venta a la meta se registra
+al precio de la meta (como una orden limite real), no al precio mas alto que se vio.
 """
 import csv
 import datetime as dt
@@ -395,7 +396,8 @@ class PaperBot:
                     if len(pos["ruta"]) > 1000:
                         pos["ruta"] = pos["ruta"][-1000:]
             if pos["meta"] and bid is not None and bid >= pos["meta"]:
-                self._close(pid, bid, "meta", fee(pos["contratos"], bid))
+                # una orden limite de venta a la meta se llena a la meta, aunque el precio salte mas arriba
+                self._close(pid, pos["meta"], "meta", fee(pos["contratos"], pos["meta"]))
             elif pos.get("stop") and bid is not None and bid <= pos["stop"]:
                 self._close(pid, bid, "stop", fee(pos["contratos"], bid))
 
@@ -437,7 +439,7 @@ class PaperBot:
                                        "contratos", "meta", "stop", "abierta", "dia", "prob_modelo")}
         rec.update({"salida": px, "motivo": motivo, "cerrada": now_utc().isoformat(),
                     "comisiones": round(pos["comision_entrada"] + fee_out, 2),
-                    "pnl": round(pnl, 2), "gano": pnl > 0})
+                    "pnl": round(pnl, 2), "gano": pnl > 0, "version": self.upd.version})
         self.closed.append(rec)
         log(f"CIERRA #{pid} {pos['estrategia']} {motivo} @ {px:.0f}c  P&L ${pnl:+.2f}")
         cols = ["dia", "id", "estrategia", "ticker", "lado", "entrada", "salida", "contratos",
@@ -614,7 +616,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path.startswith("/api/estado"):
+        if self.path.startswith("/api/historial"):
+            with LOCK:
+                data = json.dumps([{k: v for k, v in c.items() if k != "ruta"} for c in BOT.closed])
+            self._send(200, data, "application/json; charset=utf-8")
+        elif self.path.startswith("/api/estado"):
             self._send(200, json.dumps(BOT.snapshot()), "application/json; charset=utf-8")
         elif self.path in ("/", "/index.html"):
             with open(os.path.join(BASE, "panel.html"), encoding="utf-8") as f:
