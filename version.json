@@ -1,7 +1,7 @@
 {
-  "version": "1.3.3",
-  "nota": "Venta a la meta registrada al precio de la meta (como una orden limite real). Historial completo para informes.",
+  "version": "1.3.4",
+  "nota": "Estrategia nueva en papel: favorito 75-85c esperando el resultado, sin operar de 9 a.m. a 3 p.m. (hora de Nueva York).",
   "archivos": {
-    "bot.py": "7a2abd19da7a05a89209f6aee506f10f8ef892253e43af36db894c2409f6a468"
+    "bot.py": "c7fc7d69312e8796ff20107549fecfef5552bcc56749455538825633da53d334"
   }
 }
