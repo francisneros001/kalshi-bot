@@ -47,7 +47,31 @@ NUEVAS = [
     {"id": "favorito_espera_horario", "nombre": "Favorito 75-85c esperando, sin 9am-3pm",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "horas_excluidas": [[9, 15]]},
+    {"id": "stop_tiempo", "nombre": "E5 \u00b7 Stop por tiempo (I6)",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True},
+    {"id": "stop_tiempo_candado", "nombre": "E6 \u00b7 Stop por tiempo + candado (I6+I8d)",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True, "candado": 92},
 ]
+
+# Nombre (con su numero, en orden) y explicacion de cada prueba. Se aplican solos a config.json.
+NOMBRES = {
+    "favorito": ("E1 \u00b7 Favorito con meta +10%",
+                 "Compra el lado que cuesta 75-85c cuando faltan 9-11 min y vende en cuanto sube +10%."),
+    "favorito_espera": ("E2 \u00b7 Favorito hasta el final",
+                        "Misma entrada que E1, pero no vende: espera el resultado de la ventana (gana $1 o $0 por contrato)."),
+    "modelo": ("E3 \u00b7 Modelo con ventaja",
+               "Compra entre 30-80c cuando el modelo de BTC ve 5 puntos o mas de ventaja sobre el precio; vende a +10%."),
+    "favorito_espera_horario": ("E4 \u00b7 Favorito hasta el final, sin 9am-3pm",
+                                "Igual que E2, pero no opera de 9 a.m. a 3 p.m. (hora de Nueva York)."),
+    "stop_tiempo": ("E5 \u00b7 Stop por tiempo (I6)",
+                    "Entrada de E1. Sin stop si quedan mas de 5 min; de 5 a 2 min vende si baja a 50c o menos; "
+                    "en los ultimos 2 min vende si baja a 60c o menos. Si no, espera el resultado."),
+    "stop_tiempo_candado": ("E6 \u00b7 Stop por tiempo + candado (I6+I8d)",
+                            "Como E5, y ademas: si el precio llega a 92c y despues baja hasta tu precio de entrada, vende. "
+                            "Es la salida que elegiste para el bot real."),
+}
 
 
 # ----------------------------------------------------------------- utilidades
@@ -168,10 +192,23 @@ def asegurar_estrategias():
         ests = cfg.setdefault("estrategias", [])
         ids = {e["id"] for e in ests}
         nuevas = [dict(n) for n in NUEVAS if n["id"] not in ids and n["id"] not in cfg.get("estrategias_retiradas", [])]
+        cambio = bool(nuevas)
         if nuevas:
             ests.extend(nuevas)
-            guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
             log("Estrategia nueva agregada: " + ", ".join(n["nombre"] for n in nuevas))
+        orden = list(NOMBRES)
+        for e in ests:
+            if e["id"] in NOMBRES:
+                nom, desc = NOMBRES[e["id"]]
+                if e.get("nombre") != nom or e.get("descripcion") != desc:
+                    e["nombre"], e["descripcion"] = nom, desc
+                    cambio = True
+        ordenadas = sorted(ests, key=lambda e: orden.index(e["id"]) if e["id"] in orden else len(orden))
+        if [e["id"] for e in ordenadas] != [e["id"] for e in ests]:
+            ests[:] = ordenadas
+            cambio = True
+        if cambio:
+            guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
     except Exception as e:
         log(f"No pude agregar estrategias nuevas: {e}")
 
@@ -433,6 +470,21 @@ class PaperBot:
                 self._close(pid, pos["meta"], "meta", fee(pos["contratos"], pos["meta"]))
             elif pos.get("stop") and bid is not None and bid <= pos["stop"]:
                 self._close(pid, bid, "stop", fee(pos["contratos"], bid))
+            elif bid is not None:
+                s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == pos["estrategia"]), {})
+                tope = s.get("candado")
+                if tope:
+                    pos["max_bid"] = max(pos.get("max_bid") or 0, bid)
+                    if pos["max_bid"] >= tope and bid <= pos["entrada"]:
+                        self._close(pid, bid, f"candado (llego a {tope:.0f}c y volvio a la entrada)",
+                                    fee(pos["contratos"], bid))
+                        continue
+                if s.get("salida_tiempo"):
+                    quedan = (parse_time(pos["cierre_mercado"]) - now).total_seconds()
+                    if 120 < quedan <= 300 and bid <= 50:
+                        self._close(pid, bid, "stop por tiempo (<=50c, 5-2 min)", fee(pos["contratos"], bid))
+                    elif 0 < quedan <= 120 and bid <= 60:
+                        self._close(pid, bid, "stop por tiempo (<=60c, ultimos 2 min)", fee(pos["contratos"], bid))
 
     def cerrar_manual(self, pid):
         with LOCK:
@@ -485,7 +537,8 @@ class PaperBot:
         out = []
         d = today_et()
         for s in self.cfg.get("estrategias", []):
-            row = {"id": s["id"], "nombre": s.get("nombre", s["id"]), "activa": s.get("activa", True)}
+            row = {"id": s["id"], "nombre": s.get("nombre", s["id"]), "descripcion": s.get("descripcion", ""),
+                   "activa": s.get("activa", True)}
             for label, items in (("hoy", [c for c in self.closed if c["estrategia"] == s["id"] and c["dia"] == d]),
                                  ("total", [c for c in self.closed if c["estrategia"] == s["id"]])):
                 wins = [c["pnl"] for c in items if c["pnl"] > 0]
@@ -538,7 +591,7 @@ class PaperBot:
                 "real": self.real.snapshot(),
                 "actualizacion": self.upd.snapshot(),
                 "sesion": self._sesion(),
-                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia")}
+                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
 

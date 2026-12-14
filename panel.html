@@ -161,7 +161,7 @@ async function refresh() {
   let h = `<tr><th>Estrategia</th><th>Hoy: op.</th><th>Aciertos</th><th>P&L hoy</th><th>Total: op.</th><th>Aciertos</th><th>Gan. media</th><th>Pérd. media</th><th>P&L total</th><th>Días +</th></tr>`;
   for (const s of d.estadisticas) {
     const a = s.hoy, b = s.total;
-    h += `<tr><td>${esc(s.nombre)}<div class="note">${esc(s.estado || "")}</div></td>
+    h += `<tr><td><b>${esc(s.nombre)}</b>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}<div class="note">${esc(s.estado || "")}</div></td>
       <td>${a.operaciones}</td><td>${a.aciertos_pct ?? "—"}${a.aciertos_pct != null ? "%" : ""}</td><td class="${cls(a.pnl)}">${money(a.pnl)}</td>
       <td>${b.operaciones}</td><td>${b.aciertos_pct ?? "—"}${b.aciertos_pct != null ? "%" : ""}</td>
       <td class="pos">${b.ganancia_media != null ? money(b.ganancia_media) : "—"}</td>
@@ -255,7 +255,7 @@ function renderAjustes(d) {
     <label>Código de acceso de GitHub (solo si el repositorio es privado) <input type="text" id="u-token" size="30" placeholder="${u.token_puesto ? "ya puesto · escribe - para borrarlo" : "vacío"}"></label></div>`;
   const ests = d.ajustes.estrategias, r = d.real;
   let h = `<tr><th>Estrategia</th><th>Activa</th><th>Monto $</th><th>Meta %</th><th>Stop %</th><th>Máx./día</th></tr>`;
-  for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td>${esc(s.nombre)}</td>
+  for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td><b>${esc(s.nombre)}</b>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}</td>
     <td><input type="checkbox" class="a-act" ${s.activa ? "checked" : ""}></td>
     <td><input type="number" class="a-monto" min="1" step="1" value="${v(s.monto)}"></td>
     <td><input type="number" class="a-meta" min="1" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
@@ -265,7 +265,7 @@ function renderAjustes(d) {
   $("ajreal").innerHTML = `
     <div class="row"><label><input type="checkbox" id="r-act" ${r.activado ? "checked" : ""}> <b>Encender dinero real</b></label>
       <span class="note">Usa los montos de abajo, y la meta y el stop de cada estrategia de arriba.</span></div>
-    <div class="row">Estrategias con dinero real: ${ests.map(s => `<label><input type="checkbox" class="r-est" value="${esc(s.id)}" ${r.estrategias.includes(s.id) ? "checked" : ""}> ${esc(s.id)}</label>`).join(" ")}</div>
+    <div class="row">Estrategias con dinero real: ${ests.map(s => `<label><input type="checkbox" class="r-est" value="${esc(s.id)}" ${r.estrategias.includes(s.id) ? "checked" : ""}> ${esc((s.nombre||s.id).split(" \u00b7 ")[0])} <span class="mut">(${esc(s.id)})</span></label>`).join(" ")}</div>
     <div class="row">
       <label>Monto por operación $ <input type="number" id="r-monto" min="1" value="${v(r.monto_por_operacion)}"></label>
       <label>Máx. operaciones/día <input type="number" id="r-max" min="1" value="${v(r.max_operaciones_dia)}"></label>
