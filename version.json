@@ -1,8 +1,7 @@
 {
-  "version": "1.3.2",
-  "nota": "Pruebas 24 horas: limite diario editable (vacio = sin limite), Windows no se suspende, guardado resistente a Dropbox, estado de cada estrategia en el panel.",
+  "version": "1.3.3",
+  "nota": "Venta a la meta registrada al precio de la meta (como una orden limite real). Historial completo para informes.",
   "archivos": {
-    "bot.py": "713de432400429de2367cb7b111da9417213d5f7b15261ecc54906acc2c4b616",
-    "panel.html": "35f39ac57882fec4096c04a7c97457703add353634f27335d499e6364925739a"
+    "bot.py": "7a2abd19da7a05a89209f6aee506f10f8ef892253e43af36db894c2409f6a468"
   }
 }
