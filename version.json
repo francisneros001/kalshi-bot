@@ -1,8 +1,8 @@
 {
-  "version": "1.3.6",
-  "nota": "Nuevas en papel: E7 (hasta el final + stop escalonado 90/95) y E8 (E7 + stop a -50%). Se retiran E1, E5 y E6 (su historial se queda).",
+  "version": "1.3.7",
+  "nota": "E3 sin meta (espera el resultado). En el panel, meta o stop en 0 = sin meta / sin stop. Incluye 1.3.6: E7 y E8 nuevas; E1, E5 y E6 retiradas.",
   "archivos": {
-    "bot.py": "077e564dd91198cd5cd876db6b71c94a683f513c440c15b3ed77c66d32008d7d",
-    "panel.html": "20b85fc30c958b6ad1f651c068b1510756055fd18fd0e811adcc615f414ab3fe"
+    "bot.py": "b297bf749126a6ec3d998a317619d197dd7f982a9cb3e0bcc884315663d2c5be",
+    "panel.html": "ececbd43310ab7a4da9db2d21ed08bd98b3bda2694f1f18a98f766d372cabc84"
   }
 }

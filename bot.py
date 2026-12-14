@@ -63,7 +63,7 @@ NOMBRES = {
     "favorito_espera": ("E2 \u00b7 Favorito hasta el final",
                         "Compra el lado que cuesta 75-85c cuando faltan 9-11 min y no vende: espera el resultado (gana $1 o $0 por contrato)."),
     "modelo": ("E3 \u00b7 Modelo con ventaja",
-               "Compra entre 30-80c cuando el modelo de BTC ve 5 puntos o mas de ventaja sobre el precio; vende a +10%."),
+               "Compra entre 30-80c cuando el modelo de BTC ve 5 puntos o mas de ventaja sobre el precio; sin meta: espera el resultado."),
     "favorito_espera_horario": ("E4 \u00b7 Favorito hasta el final, sin 9am-3pm",
                                 "Igual que E2, pero no opera de 9 a.m. a 3 p.m. (hora de Nueva York)."),
     "escalon_90_95": ("E7 \u00b7 Hasta el final + stop escalonado 90/95",
@@ -200,6 +200,14 @@ def asegurar_estrategias():
         if any(e["id"] in RETIRAR for e in ests):
             ests[:] = [e for e in ests if e["id"] not in RETIRAR]
             log("Estrategias retiradas: " + ", ".join(RETIRAR))
+            cambio = True
+        hechos = cfg.setdefault("cambios_aplicados", [])
+        if "e3_sin_meta" not in hechos:
+            for e in ests:
+                if e["id"] == "modelo":
+                    e["meta_pct"] = None
+            hechos.append("e3_sin_meta")
+            log("E3 ahora sin meta: espera el resultado")
             cambio = True
         ids = {e["id"] for e in ests}
         nuevas = [dict(n) for n in NUEVAS if n["id"] not in ids and n["id"] not in ret]
@@ -668,8 +676,9 @@ def guardar_ajustes(body):
                     continue
                 s["activa"] = bool(e.get("activa"))
                 s["monto"] = _num(e.get("monto"), 1, 10000)
-                s["meta_pct"] = _num(e.get("meta_pct"), 1, 500, allow_none=True)
-                s["stop_pct"] = _num(e.get("stop_pct"), 1, 99, allow_none=True)
+                # 0 o vacio = sin meta / sin stop
+                s["meta_pct"] = _num(e.get("meta_pct"), 0, 500, allow_none=True) or None
+                s["stop_pct"] = _num(e.get("stop_pct"), 0, 99, allow_none=True) or None
                 if "max_por_dia" in e:
                     s["max_por_dia"] = _num(e.get("max_por_dia"), 1, 100000, allow_none=True)
             ub = body.get("actualizaciones")

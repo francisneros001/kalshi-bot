@@ -59,7 +59,7 @@
   <section>
     <h2>Ajustes (se guardan aquí, sin tocar config.json)</h2>
     <div class="scroll"><table id="ajtabla"></table></div>
-    <p class="note">Monto = dólares por operación. Meta % vacía = sin meta (sales tú con "Cerrar ahora" o se espera el resultado). Stop % vacío = sin stop loss. Máx./día vacío = sin límite (prueba las 24 horas). Los cambios aplican a las operaciones nuevas.</p>
+    <p class="note">Monto = dólares por operación. Meta % vacía o 0 = sin meta (sales tú con "Cerrar ahora" o se espera el resultado). Stop % vacío o 0 = sin stop loss. Máx./día vacío = sin límite (prueba las 24 horas). Los cambios aplican a las operaciones nuevas.</p>
     <h2 style="margin-top:16px">Dinero real</h2>
     <div id="ajreal"></div>
     <h2 style="margin-top:16px">Actualizaciones automáticas</h2>
@@ -258,8 +258,8 @@ function renderAjustes(d) {
   for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td><b>${esc(s.nombre)}</b>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}</td>
     <td><input type="checkbox" class="a-act" ${s.activa ? "checked" : ""}></td>
     <td><input type="number" class="a-monto" min="1" step="1" value="${v(s.monto)}"></td>
-    <td><input type="number" class="a-meta" min="1" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
-    <td><input type="number" class="a-stop" min="1" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td>
+    <td><input type="number" class="a-meta" min="0" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
+    <td><input type="number" class="a-stop" min="0" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td>
     <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>`;
   $("ajtabla").innerHTML = h;
   $("ajreal").innerHTML = `
