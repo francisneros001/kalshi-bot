@@ -42,6 +42,13 @@ ET = dt.timezone(dt.timedelta(hours=-5))  # hora de Nueva York (invierno)
 
 LOCK = threading.Lock()
 
+# Estrategias nuevas que se agregan solas a config.json (sin tocar tus ajustes de las demas)
+NUEVAS = [
+    {"id": "favorito_espera_horario", "nombre": "Favorito 75-85c esperando, sin 9am-3pm",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "horas_excluidas": [[9, 15]]},
+]
+
 
 # ----------------------------------------------------------------- utilidades
 def guardar_seguro(path, texto):
@@ -154,6 +161,29 @@ def fee(contracts, price_c):
     return math.ceil(0.07 * contracts * p * (1 - p) * 100 - 1e-9) / 100.0
 
 
+def asegurar_estrategias():
+    """Agrega a config.json las estrategias nuevas que todavia no esten."""
+    try:
+        cfg = load_cfg()
+        ests = cfg.setdefault("estrategias", [])
+        ids = {e["id"] for e in ests}
+        nuevas = [dict(n) for n in NUEVAS if n["id"] not in ids and n["id"] not in cfg.get("estrategias_retiradas", [])]
+        if nuevas:
+            ests.extend(nuevas)
+            guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
+            log("Estrategia nueva agregada: " + ", ".join(n["nombre"] for n in nuevas))
+    except Exception as e:
+        log(f"No pude agregar estrategias nuevas: {e}")
+
+
+def en_horario_excluido(s):
+    excl = s.get("horas_excluidas")
+    if not excl:
+        return False
+    h = now_utc().astimezone(ET).hour
+    return any(a <= h < b for a, b in excl)
+
+
 def norm_cdf(x):
     return 0.5 * (1 + math.erf(x / math.sqrt(2)))
 
@@ -161,6 +191,7 @@ def norm_cdf(x):
 # ------------------------------------------------------------------- el bot
 class PaperBot:
     def __init__(self):
+        asegurar_estrategias()
         self.cfg = load_cfg()
         self.btc = None
         self.btc_hist = deque()          # (epoch, precio) ultimos 15 min
@@ -335,6 +366,8 @@ class PaperBot:
             lim = s.get("max_por_dia")
             if lim and self._count_today(sid) >= lim:
                 continue
+            if en_horario_excluido(s):
+                continue
             lo, hi = s.get("precio_min", 1), s.get("precio_max", 99)
             side = None
             if s["tipo"] == "favorito":
@@ -476,6 +509,8 @@ class PaperBot:
                 row["estado"] = f"llego al maximo del dia ({int(lim)}); vuelve a las 12:00 a.m."
             elif any(p["estrategia"] == s["id"] for p in self.positions.values()):
                 row["estado"] = "en una operacion"
+            elif en_horario_excluido(s):
+                row["estado"] = "en pausa por horario (" + ", ".join(f"{a}:00-{b}:00" for a, b in s["horas_excluidas"]) + " hora de Nueva York)"
             else:
                 row["estado"] = "buscando entrada"
             out.append(row)
