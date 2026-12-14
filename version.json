@@ -1,8 +1,8 @@
 {
-  "version": "1.3.7",
-  "nota": "E3 sin meta (espera el resultado). En el panel, meta o stop en 0 = sin meta / sin stop. Incluye 1.3.6: E7 y E8 nuevas; E1, E5 y E6 retiradas.",
+  "version": "1.3.8",
+  "nota": "E7 y E8: el primer escalon del stop pasa de 90c a 85c (luego 95c).",
   "archivos": {
-    "bot.py": "b297bf749126a6ec3d998a317619d197dd7f982a9cb3e0bcc884315663d2c5be",
+    "bot.py": "6830d77fe1c869250a4e4ca27262d961eca5cc3db87e737e7e3bff553e88d120",
     "panel.html": "ececbd43310ab7a4da9db2d21ed08bd98b3bda2694f1f18a98f766d372cabc84"
   }
 }

@@ -47,12 +47,12 @@ NUEVAS = [
     {"id": "favorito_espera_horario", "nombre": "Favorito 75-85c esperando, sin 9am-3pm",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "horas_excluidas": [[9, 15]]},
-    {"id": "escalon_90_95", "nombre": "E7 \u00b7 Hasta el final + stop escalonado 90/95",
+    {"id": "escalon_90_95", "nombre": "E7 \u00b7 Hasta el final + stop escalonado 85/95",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
-     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "escalones": [90, 95]},
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "escalones": [85, 95]},
     {"id": "escalon_90_95_stop50", "nombre": "E8 \u00b7 Como E7 + stop a -50%",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
-     "meta_pct": None, "stop_pct": 50, "monto": 10, "max_por_dia": None, "escalones": [90, 95]},
+     "meta_pct": None, "stop_pct": 50, "monto": 10, "max_por_dia": None, "escalones": [85, 95]},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -66,9 +66,9 @@ NOMBRES = {
                "Compra entre 30-80c cuando el modelo de BTC ve 5 puntos o mas de ventaja sobre el precio; sin meta: espera el resultado."),
     "favorito_espera_horario": ("E4 \u00b7 Favorito hasta el final, sin 9am-3pm",
                                 "Igual que E2, pero no opera de 9 a.m. a 3 p.m. (hora de Nueva York)."),
-    "escalon_90_95": ("E7 \u00b7 Hasta el final + stop escalonado 90/95",
-                      "Entrada de E2 y espera el resultado, pero si el precio llega a 90c pone un stop en 90c "
-                      "(vende si baja de 90c); si llega a 95c sube el stop a 95c (vende si baja de 95c)."),
+    "escalon_90_95": ("E7 \u00b7 Hasta el final + stop escalonado 85/95",
+                      "Entrada de E2 y espera el resultado, pero si el precio llega a 85c pone un stop en 85c "
+                      "(vende si baja de 85c); si llega a 95c sube el stop a 95c (vende si baja de 95c)."),
     "escalon_90_95_stop50": ("E8 \u00b7 Como E7 + stop a -50%",
                              "Igual que E7, y ademas vende si el precio cae a la mitad de lo que pagaste (perdida de 50%)."),
 }
@@ -208,6 +208,13 @@ def asegurar_estrategias():
                     e["meta_pct"] = None
             hechos.append("e3_sin_meta")
             log("E3 ahora sin meta: espera el resultado")
+            cambio = True
+        if "escalon_85" not in hechos:
+            for e in ests:
+                if e["id"] in ("escalon_90_95", "escalon_90_95_stop50"):
+                    e["escalones"] = [85, 95]
+            hechos.append("escalon_85")
+            log("E7 y E8: primer escalon ahora en 85c")
             cambio = True
         ids = {e["id"] for e in ests}
         nuevas = [dict(n) for n in NUEVAS if n["id"] not in ids and n["id"] not in ret]
