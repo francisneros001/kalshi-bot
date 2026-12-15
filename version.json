@@ -1,9 +1,9 @@
 {
-  "version": "1.6.0",
-  "nota": "Panel con el diseño de Kalshi Money Maker: E11, cuenta, encender/apagar dinero real y límites arriba; el banco de pruebas queda como anexo abajo.",
+  "version": "1.6.1",
+  "nota": "Panel Money Maker: P&L y estadísticas de hoy completas (antes solo las últimas 50).",
   "archivos": {
     "bot.py": "c74c04dbbcd411cacfb159c1b20a80638eddc912c2436008a352e46d11238aa0",
     "real.py": "baf260c74c234d0e8309dc8b0abfc7fb6a65976c2b1d2fa3bc806842be8cae7b",
-    "panel.html": "8b35b8cb38f877f0e531485a5d70dd9b48f57e34750465866add00a47472c9f6"
+    "panel.html": "552c470f32efb2f2c9d960541d3a402f1b06e70c58b1dfe3dfe6cc0f18c5b785"
   }
 }
