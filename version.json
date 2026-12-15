@@ -1,9 +1,9 @@
 {
-  "version": "1.8.8",
-  "nota": "Cada tarjeta de mercado tiene su gráfica en vivo; al tocar una se abre su panel completo.",
+  "version": "1.8.9",
+  "nota": "Nuevas pruebas del historial: E4 (favorito 85-89c con 6-8 min + stop -30c) y E5 (favorito 85-89c con 1-2 min + meta +5c). Meta en centavos editable.",
   "archivos": {
-    "bot.py": "8b55fad88a29ff31e6adb94c5bfb45ddf452fb2411a7d48e4171cde1134b7138",
-    "real.py": "c7f8a3fdedc369cdee30c0ec44b87e573aea0a994ce95bffc35e29cd8bbcc572",
-    "panel.html": "28f113e6a8914c2716efa4239e708ac9b929fad25eae4ba391ed1a576c3f4fff"
+    "bot.py": "a50e9bfc40ac4cedec9713c6869b535656b9333820f0109c47880fa866289444",
+    "real.py": "cfc83fe5bc11b1f9f63d05e07e45043b41effc1fdd6a545e7410f45ecd6132be",
+    "panel.html": "4679676dde6ea0d2f9131d74d8dd0c127c9dfd7701739552293e4b35368360de"
   }
 }
