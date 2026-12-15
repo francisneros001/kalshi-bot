@@ -1,9 +1,9 @@
 {
-  "version": "1.6.1",
-  "nota": "Panel Money Maker: P&L y estadísticas de hoy completas (antes solo las últimas 50).",
+  "version": "1.7.0",
+  "nota": "Mercados en prueba: Bitcoin, Oro, Plata, S&P 500, ETH, SOL, XRP y los que agregues; encender/apagar uno, varios o todos desde el panel.",
   "archivos": {
-    "bot.py": "c74c04dbbcd411cacfb159c1b20a80638eddc912c2436008a352e46d11238aa0",
+    "bot.py": "a49f985abc840b4789bf0dddc4010f783b7a6f8196504d9d26b407abd732f569",
     "real.py": "baf260c74c234d0e8309dc8b0abfc7fb6a65976c2b1d2fa3bc806842be8cae7b",
-    "panel.html": "552c470f32efb2f2c9d960541d3a402f1b06e70c58b1dfe3dfe6cc0f18c5b785"
+    "panel.html": "7170fa1a5ae331d2d6d16d76eada330b1181c65ae8bf05a82649f578d4723d9d"
   }
 }
