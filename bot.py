@@ -86,6 +86,16 @@ SIGMA_DEF = {"btc": 0.00008}
 
 # Estrategias nuevas que se agregan solas a config.json (sin tocar tus ajustes de las demas)
 NUEVAS = [
+    {"id": "fav_sube5", "nombre": "E1 \u00b7 E2 + stop que sube cada 5c",
+     "descripcion": "Misma entrada que E2 (75-85c, faltan 9-11 min). Cuando sube 5c sobre la entrada pone el stop en la entrada (compra a 75: llega a 80, stop 75) y lo sube 5c cada vez que sube 5c (85: stop 80; 90: stop 85...). Si baja al stop vende; si no, espera el resultado.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
+     "trailing": {"inicio_c": 5, "paso_c": 5, "distancia_c": 5}},
+    {"id": "fav_sube5_stop30", "nombre": "E3 \u00b7 E1 + stop a -30c",
+     "descripcion": "Igual que E1, y ademas vende si el precio baja 30c desde la entrada (compra a 75: vende en 45).",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "stop_c": 30,
+     "trailing": {"inicio_c": 5, "paso_c": 5, "distancia_c": 5}},
     {"id": "favorito_espera_horario", "nombre": "Favorito 75-85c esperando, sin 9am-3pm",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "horas_excluidas": [[9, 15]]},
@@ -111,7 +121,9 @@ NUEVAS = [
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
 RETIRAR = ["favorito", "stop_tiempo", "stop_tiempo_candado", "escalon_stop50_trailing",
-           "escalon_90_95", "escalon_90_95_stop50"]
+           "escalon_90_95", "escalon_90_95_stop50",
+           # 15 dic 2026: con precios reales perdieron; Francisco las borra
+           "modelo", "favorito_espera_horario", "modelo_trailing", "modelo_trailing_stop30", "adelanto"]
 
 # Nombre (con su numero, en orden) y explicacion de cada prueba. Se aplican solos a config.json.
 NOMBRES = {
@@ -854,8 +866,10 @@ class PaperBot:
             niveles = niveles_stop(esc_s, pos["entrada"])
             if niveles and bid is not None:
                 piso = pos.get("piso")
-                if piso and bid < piso:
-                    self._close(pid, bid, f"stop escalonado (llego a {piso:.1f}c y bajo)", fee(pos["contratos"], bid))
+                dist = float((esc_s.get("trailing") or {}).get("distancia_c") or 0)
+                if piso and (bid <= piso - dist if dist else bid < piso):
+                    self._close(pid, bid, f"stop que sube (llego a {piso:.0f}c, stop en {piso - dist:.0f}c)" if dist
+                                else f"stop escalonado (llego a {piso:.1f}c y bajo)", fee(pos["contratos"], bid))
                     continue
                 for nivel in niveles:
                     if bid >= nivel and (piso or 0) < nivel:
@@ -1191,7 +1205,7 @@ PARAMS = {
     "stop_c": ("num", 0, 99), "candado": ("num", 0, 99),
     "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
-    "trailing_inicio_c": ("num", 0, 99), "trailing_paso_c": ("num", 0, 99),
+    "trailing_inicio_c": ("num", 0, 99), "trailing_paso_c": ("num", 0, 99), "trailing_dist_c": ("num", 0, 99),
     "ventana_seg": ("num", 1, 120), "mov_min": ("num", 0, 1), "salida_seg": ("num", 1, 120), "giro_min": ("num", 0, 1),
 }
 
@@ -1257,6 +1271,11 @@ def migrar_modelo_real():
         cfg = load_cfg()
         hechos = cfg.setdefault("cambios_aplicados", [])
         if "modelo_por_mercado" in hechos or not cfg.get("mercados"):
+            if cfg.get("mercados"):
+                antes = json.dumps(cfg, sort_keys=True)
+                sincronizar_real(cfg)       # si se borro el modelo de un mercado, ese mercado queda sin dinero real
+                if json.dumps(cfg, sort_keys=True) != antes:
+                    guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
             return
         prev = (cfg.get("real") or {}).get("estrategias") or []
         for mk in cfg["mercados"]:
@@ -1298,7 +1317,7 @@ def guardar_ajustes(body):
                         if k.startswith("trailing_"):
                             tr = dict(s.get("trailing") or {})
                             tr.pop("inicio_pct", None)
-                            tr["inicio_c" if k == "trailing_inicio_c" else "paso_c"] = x
+                            tr[{"trailing_inicio_c": "inicio_c", "trailing_paso_c": "paso_c", "trailing_dist_c": "distancia_c"}[k]] = x
                             tr = {a: b for a, b in tr.items() if b is not None}
                             s["trailing"] = tr if tr.get("inicio_c") else None
                         elif x is None:
