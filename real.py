@@ -216,6 +216,17 @@ class RealTrader:
         stop_pct = estrategia.get("stop_pct")
         if stop_pct:
             pos["stop"] = max(int(math.floor(price * (1 - stop_pct / 100.0) + 1e-9)), 1)
+        if estrategia.get("stop_c"):  # E10: stop a X centavos bajo la entrada
+            pos["stop"] = max(price - int(estrategia["stop_c"]), 1)
+        niv = [float(x) for x in (estrategia.get("escalones") or [])]
+        tr = estrategia.get("trailing")
+        if tr and "inicio_c" in tr:  # E9/E10: stop desde +X c sobre la entrada que sube cada Y c
+            v = price + tr["inicio_c"]
+            while v <= 99:
+                niv.append(float(v))
+                v += tr.get("paso_c", 5)
+        if niv:
+            pos["niveles"] = sorted(set(niv))
         if meta_pct:
             target = min(int(math.ceil(price * (1 + meta_pct / 100.0) - 1e-9)), 99)
             pos["meta"] = target
@@ -282,10 +293,21 @@ class RealTrader:
                     ruta.append([t, bid])
                     if len(ruta) > 1000:
                         del ruta[:-1000]
-            if p.get("stop") and bid is not None and bid <= p["stop"]:
-                if time.time() - self._last_sell_try.get(pid, 0) >= 3:
-                    self._last_sell_try[pid] = time.time()
-                    self.vender_ya(pid, bid, "stop")
+            if bid is None:
+                continue
+            motivo = None
+            piso = p.get("piso")
+            if piso and bid < piso:
+                motivo = f"stop que sube (llego a {piso:.0f}c y bajo)"
+            elif p.get("stop") and bid <= p["stop"]:
+                motivo = "stop"
+            else:
+                for n in p.get("niveles") or []:
+                    if bid >= n and (piso or 0) < n:
+                        p["piso"] = piso = n
+            if motivo and time.time() - self._last_sell_try.get(pid, 0) >= 3:
+                self._last_sell_try[pid] = time.time()
+                self.vender_ya(pid, bid, motivo)
 
     def cerrar_manual(self, pid):
         p = self.positions.get(pid)

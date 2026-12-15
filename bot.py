@@ -251,6 +251,15 @@ def asegurar_estrategias():
             hechos.append("real_e3_15dic")
             log("Dinero real: E3 queda como estrategia por defecto")
             cambio = True
+        if "real_e10_15dic" not in hechos:
+            rc = cfg.setdefault("real", {})
+            rc["estrategias"] = ["modelo_trailing_stop30"]
+            for e in ests:
+                if e["id"] == "modelo_trailing_stop30":
+                    e["activa"] = True
+            hechos.append("real_e10_15dic")
+            log("Dinero real: E10 queda como estrategia por defecto")
+            cambio = True
         if "escalon_85" not in hechos:
             for e in ests:
                 if e["id"] in ("escalon_90_95", "escalon_90_95_stop50"):

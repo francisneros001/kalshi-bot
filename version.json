@@ -1,8 +1,8 @@
 {
-  "version": "1.4.7",
-  "nota": "Puede volver a entrar en la misma ventana de 15 min si hay otra senal, pero solo una operacion activa por modelo a la vez (papel y dinero real). Pausa de 15 s despues de cada cierre.",
+  "version": "1.4.8",
+  "nota": "Dinero real: E10 por defecto (stop -30c y stop que sube desde +20c cada 5c, ahora tambien en las operaciones reales).",
   "archivos": {
-    "bot.py": "e9d7f58936c71905bf87cd42d6e5537021e60b9c4859d794e0df0edc4aaccf0b",
-    "real.py": "1072f37f05ef292780f40271224472e74656184238e511c92bc0d1becd713b12"
+    "bot.py": "b0e5e7045eb45c3eb1a648dc2d8e8c9f28e4f69144a170763c598dd2c57abff5",
+    "real.py": "66efe3d2e58b3d5d7b841c3968ae59695605b1edda7417d61fcfcd79c62b4d7f"
   }
 }
