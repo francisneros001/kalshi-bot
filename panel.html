@@ -339,6 +339,7 @@ function renderAjustes(d) {
     <td><input type="number" class="a-stop" min="0" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td>
     <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>`;
   $("ajtabla").innerHTML = h;
+  document.querySelectorAll("#ajtabla .a-act").forEach(x => x.addEventListener("change", () => guardar(true)));
   $("ajreal").innerHTML = `
     <div class="row"><label><input type="checkbox" id="r-act" ${r.activado ? "checked" : ""}> <b>Encender dinero real</b></label>
       <span class="note">Usa los montos de abajo, y la meta y el stop de cada estrategia de arriba.</span></div>
@@ -352,7 +353,7 @@ function renderAjustes(d) {
       <span class="note">${r.llave_lista ? "Llave privada: puesta ✓" : "Llave privada: falta"}</span></div>
     <div><textarea id="r-pem" placeholder="${r.llave_lista ? "Llave ya puesta. Pega una nueva solo si quieres cambiarla." : "Pega aquí tu llave privada de Kalshi (-----BEGIN ... PRIVATE KEY----- ...)"}"></textarea></div>`;
 }
-async function guardar() {
+async function guardar(auto) {
   const est = [...document.querySelectorAll("#ajtabla tr[data-id]")].map(tr => ({
     id: tr.dataset.id, activa: tr.querySelector(".a-act").checked,
     monto: tr.querySelector(".a-monto").value, meta_pct: tr.querySelector(".a-meta").value,
@@ -362,11 +363,11 @@ async function guardar() {
   const real = { activado: act, estrategias: [...document.querySelectorAll(".r-est:checked")].map(x => x.value),
     monto_por_operacion: $("r-monto").value, max_operaciones_dia: $("r-max").value, perdida_max_dia: $("r-perd").value,
     llave_id: $("r-keyid").value, llave_pem: $("r-pem").value };
-  if (act && !confirm("Vas a ENCENDER el dinero real. El bot comprará y venderá solo en tu cuenta de Kalshi con $" + real.monto_por_operacion + " por operación. ¿Seguro?")) return;
+  if (act && auto !== true && !confirm("Vas a ENCENDER el dinero real. El bot comprará y venderá solo en tu cuenta de Kalshi con $" + real.monto_por_operacion + " por operación. ¿Seguro?")) return;
   $("ajmsg").textContent = "guardando…";
   try {
     const r = await (await fetch("/api/ajustes", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({estrategias: est, real, actualizaciones})})).json();
-    $("ajmsg").textContent = r.ok ? "Guardado ✓" : "No se guardó: " + r.error;
+    $("ajmsg").textContent = r.ok ? (auto === true ? "Estrategia " + "guardada ✓ (encendida/apagada al instante)" : "Guardado ✓") : "No se guardó: " + r.error;
     $("ajmsg").className = "note " + (r.ok ? "pos" : "neg");
     if (r.ok) { ajListo = false; $("r-pem").value = ""; }
   } catch (e) { $("ajmsg").textContent = "No pude hablar con el bot."; }

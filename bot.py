@@ -231,6 +231,18 @@ def asegurar_estrategias():
             hechos.append("e9_centavos")
             log("E9: stop desde +20c sobre la entrada, sube cada 5c")
             cambio = True
+        if "solo_e3_15dic" not in hechos:
+            for e in ests:
+                e["activa"] = e["id"] == "modelo"
+            hechos.append("solo_e3_15dic")
+            log("Banco de pruebas: solo E3 activa; las demas quedan apagadas (su historial se queda)")
+            cambio = True
+        if "real_e3_15dic" not in hechos:
+            rc = cfg.setdefault("real", {})
+            rc["estrategias"] = ["modelo"]
+            hechos.append("real_e3_15dic")
+            log("Dinero real: E3 queda como estrategia por defecto")
+            cambio = True
         if "escalon_85" not in hechos:
             for e in ests:
                 if e["id"] in ("escalon_90_95", "escalon_90_95_stop50"):
@@ -739,7 +751,7 @@ def guardar_ajustes(body):
                 if not s:
                     continue
                 s["activa"] = bool(e.get("activa"))
-                s["monto"] = _num(e.get("monto"), 1, 10000)
+                s["monto"] = _num(e.get("monto"), 1, 10000, allow_none=True) or s.get("monto") or 10
                 # 0 o vacio = sin meta / sin stop
                 s["meta_pct"] = _num(e.get("meta_pct"), 0, 500, allow_none=True) or None
                 s["stop_pct"] = _num(e.get("stop_pct"), 0, 99, allow_none=True) or None
@@ -759,9 +771,10 @@ def guardar_ajustes(body):
             if isinstance(rb, dict):
                 rc = cfg.setdefault("real", {})
                 rc["estrategias"] = [x for x in rb.get("estrategias", []) if x in by_id]
-                rc["monto_por_operacion"] = _num(rb.get("monto_por_operacion"), 1, 10000)
-                rc["max_operaciones_dia"] = int(_num(rb.get("max_operaciones_dia"), 1, 500))
-                rc["perdida_max_dia"] = _num(rb.get("perdida_max_dia"), 1, 100000)
+                # vacio = deja el valor que ya tenia (asi un campo vacio no impide apagar nada)
+                rc["monto_por_operacion"] = _num(rb.get("monto_por_operacion"), 1, 10000, allow_none=True) or rc.get("monto_por_operacion") or 5
+                rc["max_operaciones_dia"] = int(_num(rb.get("max_operaciones_dia"), 1, 500, allow_none=True) or rc.get("max_operaciones_dia") or 6)
+                rc["perdida_max_dia"] = _num(rb.get("perdida_max_dia"), 1, 100000, allow_none=True) or rc.get("perdida_max_dia") or 20
                 rc["activado"] = bool(rb.get("activado"))
                 if rb.get("llave_id"):
                     rc["llave_id"] = str(rb["llave_id"]).strip()
