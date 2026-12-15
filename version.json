@@ -1,8 +1,9 @@
 {
-  "version": "1.5.0",
-  "nota": "Dinero real: acepta llaves Ed25519 de Kalshi (antes solo RSA). E11 sigue por defecto.",
+  "version": "1.5.1",
+  "nota": "Dinero real: maximo de operaciones/dia hasta 100000 y 0 = sin limite; perdida maxima del dia 0 = sin limite.",
   "archivos": {
-    "bot.py": "dd6a4a539a6c44c97b21ef3b7470c2e21ef96fc0cd5ac1cb9d5cd80ba71d5268",
-    "real.py": "81a3aaa3536a73e7876ee5f9c9ce1e1a41a8a5b15c55177cd48a8e7fc7add12b"
+    "bot.py": "c74c04dbbcd411cacfb159c1b20a80638eddc912c2436008a352e46d11238aa0",
+    "real.py": "baf260c74c234d0e8309dc8b0abfc7fb6a65976c2b1d2fa3bc806842be8cae7b",
+    "panel.html": "51a5c2413f26e48896f7593907220ab19b52815d90ea4a75666f85c04ebc382a"
   }
 }
