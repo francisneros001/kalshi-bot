@@ -886,8 +886,17 @@ def guardar_ajustes(body):
                 rc["estrategias"] = [x for x in rb.get("estrategias", []) if x in by_id]
                 # vacio = deja el valor que ya tenia (asi un campo vacio no impide apagar nada)
                 rc["monto_por_operacion"] = _num(rb.get("monto_por_operacion"), 1, 10000, allow_none=True) or rc.get("monto_por_operacion") or 5
-                rc["max_operaciones_dia"] = int(_num(rb.get("max_operaciones_dia"), 1, 500, allow_none=True) or rc.get("max_operaciones_dia") or 6)
-                rc["perdida_max_dia"] = _num(rb.get("perdida_max_dia"), 1, 100000, allow_none=True) or rc.get("perdida_max_dia") or 20
+                # 0 = sin limite (Francisco, 15 dic 2026); vacio = deja el valor que ya tenia
+                mx = rb.get("max_operaciones_dia")
+                if str(mx).strip() in ("0", "0.0"):
+                    rc["max_operaciones_dia"] = 0
+                else:
+                    rc["max_operaciones_dia"] = int(_num(mx, 1, 100000, allow_none=True) or rc.get("max_operaciones_dia") or 6)
+                pd = rb.get("perdida_max_dia")
+                if str(pd).strip() in ("0", "0.0"):
+                    rc["perdida_max_dia"] = 0
+                else:
+                    rc["perdida_max_dia"] = _num(pd, 1, 1000000, allow_none=True) or rc.get("perdida_max_dia") or 20
                 rc["activado"] = bool(rb.get("activado"))
                 if rb.get("llave_id"):
                     rc["llave_id"] = str(rb["llave_id"]).strip()
