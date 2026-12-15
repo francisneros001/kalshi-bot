@@ -57,6 +57,10 @@ NUEVAS = [
      "tipo": "modelo", "activa": True, "precio_min": 30, "precio_max": 80, "ventaja_min": 0.05,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
      "trailing": {"inicio_c": 20, "paso_c": 5}},
+    {"id": "modelo_trailing_stop30", "nombre": "E10 \u00b7 E9 + stop a -30c", "copiar_de": "modelo",
+     "tipo": "modelo", "activa": True, "precio_min": 30, "precio_max": 80, "ventaja_min": 0.05,
+     "meta_pct": None, "stop_pct": None, "stop_c": 30, "monto": 10, "max_por_dia": None,
+     "trailing": {"inicio_c": 20, "paso_c": 5}},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -78,6 +82,9 @@ NOMBRES = {
     "modelo_trailing": ("E9 \u00b7 E3 + stop desde +20c que sube cada 5c",
                         "Misma entrada que E3 y sin meta. Cuando el precio sube 20c sobre la entrada pone un stop ahi "
                         "(compra a 50c: stop en 70c) y lo sube cada 5c (75c, 80c...). Vende si baja del stop; si no, espera el resultado."),
+    "modelo_trailing_stop30": ("E10 \u00b7 E9 + stop a -30c",
+                               "Igual que E9, y ademas vende si el precio baja 30c desde la entrada "
+                               "(compra a 50c: vende en 20c; compra a 60c: vende en 30c)."),
 }
 
 
@@ -508,12 +515,15 @@ class PaperBot:
         target = min(ask * (1 + meta / 100.0), 99.0) if meta else None
         stop_pct = s.get("stop_pct")
         stop = max(ask * (1 - stop_pct / 100.0), 1.0) if stop_pct else None
+        stop_c = s.get("stop_c")
+        if stop_c:
+            stop = max(ask - stop_c, 1.0)
         pid = str(self.next_id)
         self.next_id += 1
         self.positions[pid] = {
             "id": pid, "estrategia": s["id"], "nombre": s.get("nombre", s["id"]), "ticker": tk,
             "lado": side, "entrada": ask, "contratos": qty, "comision_entrada": fee(qty, ask),
-            "meta": target, "stop": stop, "abierta": now_utc().isoformat(), "cierre_mercado": close.isoformat(),
+            "meta": target, "stop": stop, "stop_c": stop_c, "abierta": now_utc().isoformat(), "cierre_mercado": close.isoformat(),
             "dia": today_et(), "prob_modelo": p, "ruta": [], "bid": None, "esperando_resultado": False,
         }
         self.traded.add((s["id"], tk))
@@ -549,7 +559,8 @@ class PaperBot:
                 # una orden limite de venta a la meta se llena a la meta, aunque el precio salte mas arriba
                 self._close(pid, pos["meta"], "meta", fee(pos["contratos"], pos["meta"]))
             elif pos.get("stop") and bid is not None and bid <= pos["stop"]:
-                self._close(pid, bid, "stop -%d%%" % round(100 - 100 * pos["stop"] / pos["entrada"]) if pos.get("stop") else "stop", fee(pos["contratos"], bid))
+                self._close(pid, bid, "stop -%dc" % round(pos["entrada"] - pos["stop"]) if pos.get("stop_c")
+                            else "stop -%d%%" % round(100 - 100 * pos["stop"] / pos["entrada"]), fee(pos["contratos"], bid))
             elif bid is not None:
                 s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == pos["estrategia"]), {})
                 tope = s.get("candado")
@@ -671,7 +682,7 @@ class PaperBot:
                 "real": self.real.snapshot(),
                 "actualizacion": self.upd.snapshot(),
                 "sesion": self._sesion(),
-                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing")}
+                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
 
