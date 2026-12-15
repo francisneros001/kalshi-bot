@@ -612,6 +612,8 @@ class PaperBot:
                 continue
             q = quotes(m)
             bk = libros.get(tk)
+            if self.cfg.get("precios_libro", True) and bk is None:
+                continue                     # sin libro en vivo este segundo: no se opera con la lista atrasada
             if bk is not None:
                 yb = max((p for p, n in bk["yes"] if n >= 1), default=None)
                 nb = max((p for p, n in bk["no"] if n >= 1), default=None)
@@ -1133,7 +1135,9 @@ class PaperBot:
                 "actualizacion": self.upd.snapshot(),
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
-                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo")}
+                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
+                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "ventaja_min", "salida_tiempo", "horas_excluidas",
+                                                                     "ventana_seg", "mov_min", "salida_seg", "giro_min")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
 
@@ -1178,6 +1182,62 @@ def _num(v, lo, hi, allow_none=False):
     return round(x, 2)
 
 
+# Parametros que se pueden cambiar desde el panel: clave -> (tipo, minimo, maximo)
+PARAMS = {
+    "precio_min": ("num", 1, 99), "precio_max": ("num", 1, 99),
+    "seg_min": ("num", 0, 900), "seg_max": ("num", 0, 900),
+    "stop_c": ("num", 0, 99), "candado": ("num", 0, 99),
+    "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
+    "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
+    "trailing_inicio_c": ("num", 0, 99), "trailing_paso_c": ("num", 0, 99),
+    "ventana_seg": ("num", 1, 120), "mov_min": ("num", 0, 1), "salida_seg": ("num", 1, 120), "giro_min": ("num", 0, 1),
+}
+
+
+def _param(clave, v):
+    tipo, lo, hi = PARAMS[clave]
+    if tipo == "bool":
+        return bool(v)
+    if v in (None, "", "-"):
+        return None
+    if tipo == "num":
+        x = _num(v, lo, hi)
+        return round(float(v), 4) if hi <= 1 else x
+    if tipo == "lista":
+        xs = [_num(x.strip(), lo, hi) for x in str(v).replace(";", ",").split(",") if x.strip()]
+        return sorted(xs) or None
+    if tipo == "horas":   # "9-15, 20-22"
+        out = []
+        for par in str(v).split(","):
+            if not par.strip():
+                continue
+            a, b = par.split("-")
+            out.append([int(_num(a.strip(), 0, 24)), int(_num(b.strip(), 0, 24))])
+        return out or None
+
+
+def aplicar_a_abiertas(s):
+    """La meta y el stop nuevos tambien se aplican a las operaciones de papel ya abiertas de esa estrategia."""
+    if BOT is None:
+        return 0
+    n = 0
+    with LOCK:
+        for pos in BOT.positions.values():
+            if pos["estrategia"] != s["id"] or pos.get("esperando_resultado"):
+                continue
+            e = pos["entrada"]
+            meta = s.get("meta_pct")
+            pos["meta"] = min(e * (1 + meta / 100.0), 99.0) if meta else None
+            stop = max(e * (1 - s["stop_pct"] / 100.0), 1.0) if s.get("stop_pct") else None
+            if s.get("stop_c"):
+                stop = max(e - s["stop_c"], 1.0)
+            pos["stop"], pos["stop_c"] = stop, s.get("stop_c")
+            n += 1
+        if n:
+            BOT._save_state()
+    return n
+
+
 def guardar_ajustes(body):
     """Guarda en config.json lo que se cambia desde el panel."""
     with SAVE_LOCK:
@@ -1195,6 +1255,29 @@ def guardar_ajustes(body):
                 s["stop_pct"] = _num(e.get("stop_pct"), 0, 99, allow_none=True) or None
                 if "max_por_dia" in e:
                     s["max_por_dia"] = _num(e.get("max_por_dia"), 1, 100000, allow_none=True)
+                pr = e.get("params")
+                if isinstance(pr, dict):
+                    for k, val in pr.items():
+                        if k not in PARAMS:
+                            continue
+                        try:
+                            x = _param(k, val)
+                        except (ValueError, TypeError) as err:
+                            raise ValueError(f"{s.get('nombre', s['id']).split(' · ')[0]}: {k} {err}")
+                        if k.startswith("trailing_"):
+                            tr = dict(s.get("trailing") or {})
+                            tr.pop("inicio_pct", None)
+                            tr["inicio_c" if k == "trailing_inicio_c" else "paso_c"] = x
+                            tr = {a: b for a, b in tr.items() if b is not None}
+                            s["trailing"] = tr if tr.get("inicio_c") else None
+                        elif x is None:
+                            s.pop(k, None)
+                        else:
+                            s[k] = x
+                    if s.get("precio_min") and s.get("precio_max") and s["precio_min"] > s["precio_max"]:
+                        raise ValueError(f"{s['id']}: precio mínimo mayor que el máximo")
+                    if s.get("seg_min") is not None and s.get("seg_max") is not None and s["seg_min"] > s["seg_max"]:
+                        raise ValueError(f"{s['id']}: segundos mínimos mayores que los máximos")
             ub = body.get("actualizaciones")
             if isinstance(ub, dict):
                 uc = cfg.setdefault("actualizaciones", {})
@@ -1237,8 +1320,10 @@ def guardar_ajustes(body):
                     raise ValueError("para encender el modo real primero pon tu Key ID y tu llave privada")
             guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
             BOT.real.update_cfg(cfg)
+            BOT.cfg = cfg
+            abiertas = sum(aplicar_a_abiertas(s) for s in cfg.get("estrategias", []))
             log("Ajustes guardados desde el panel")
-            return {"ok": True}
+            return {"ok": True, "abiertas_actualizadas": abiertas}
         except (ValueError, TypeError) as e:
             return {"ok": False, "error": str(e)}
 
