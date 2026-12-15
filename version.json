@@ -1,8 +1,8 @@
 {
-  "version": "1.4.9",
-  "nota": "Dinero real: E11 (Adelanto) por defecto; en real ahora tambien vende cuando BTC se voltea.",
+  "version": "1.5.0",
+  "nota": "Dinero real: acepta llaves Ed25519 de Kalshi (antes solo RSA). E11 sigue por defecto.",
   "archivos": {
     "bot.py": "dd6a4a539a6c44c97b21ef3b7470c2e21ef96fc0cd5ac1cb9d5cd80ba71d5268",
-    "real.py": "66efe3d2e58b3d5d7b841c3968ae59695605b1edda7417d61fcfcd79c62b4d7f"
+    "real.py": "81a3aaa3536a73e7876ee5f9c9ce1e1a41a8a5b15c55177cd48a8e7fc7add12b"
   }
 }
