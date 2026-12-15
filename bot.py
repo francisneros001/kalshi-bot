@@ -61,6 +61,10 @@ NUEVAS = [
      "tipo": "modelo", "activa": True, "precio_min": 30, "precio_max": 80, "ventaja_min": 0.05,
      "meta_pct": None, "stop_pct": None, "stop_c": 30, "monto": 10, "max_por_dia": None,
      "trailing": {"inicio_c": 20, "paso_c": 5}},
+    {"id": "adelanto", "nombre": "E11 \u00b7 Adelanto: BTC se mueve antes que Kalshi",
+     "tipo": "adelanto", "activa": True, "precio_min": 30, "precio_max": 80, "seg_min": 120, "seg_max": 780,
+     "ventaja_min": 0.05, "ventana_seg": 15, "mov_min": 0.06, "salida_seg": 10, "giro_min": 0.04,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -86,6 +90,10 @@ NOMBRES = {
     "modelo_trailing_stop30": ("E10 \u00b7 E9 + stop a -30c",
                                "Igual que E9, y ademas vende si el precio baja 30c desde la entrada "
                                "(compra a 50c: vende en 20c; compra a 60c: vende en 30c)."),
+    "adelanto": ("E11 \u00b7 Adelanto: BTC se mueve antes que Kalshi",
+                 "Mira cada segundo el precio real de BTC y el de Kalshi. Si BTC se mueve (en 15 s el modelo cambia 6 puntos o mas) "
+                 "y Kalshi todavia no lo refleja (se movio menos de la mitad), entra a favor del movimiento con 5c+ de ventaja "
+                 "(30-80c). Sale cuando BTC se voltea (en 10 s el modelo cae 4 puntos en su contra); si no, espera el resultado."),
 }
 
 
@@ -335,6 +343,7 @@ class PaperBot:
         self._pending_real = []
         self._last_real_manage = 0
         self._quotes = {}
+        self.lag_hist = {}               # ticker -> deque((t, btc, prob_modelo, mitad_kalshi)) ultimos 2 min (E11)
         self._load_state()
         self.real = RealTrader(BASE, DATA, log, today_et, now_utc, parse_time)
         self.real.update_cfg(self.cfg)
@@ -437,9 +446,18 @@ class PaperBot:
                               q["no_bid"], q["no_ask"], self.btc, strike,
                               round(p, 4) if p is not None else ""])
             self._quotes[tk] = q
+            if p is not None and q["yes_bid"] is not None and q["yes_ask"] is not None:
+                h = self.lag_hist.setdefault(tk, deque())
+                ts = time.time()
+                h.append((ts, self.btc, p, (q["yes_bid"] + q["yes_ask"]) / 200.0))
+                while h and ts - h[0][0] > 120:
+                    h.popleft()
             with LOCK:
                 self._manage_positions(tk, q, now)
                 self._entries(tk, q, secs_left, p, close)
+        for tk in list(self.lag_hist):
+            if tk not in seen:
+                del self.lag_hist[tk]
         with LOCK:
             self.markets = seen
             self._settle(now)
@@ -475,6 +493,53 @@ class PaperBot:
                           "no_ask", "btc", "strike", "prob_modelo"], rows)
 
     # ---------- entradas
+    # ---------- E11: BTC (precio real) contra Kalshi, segundo a segundo
+    def _hace(self, tk, seg):
+        """Fila de hace `seg` segundos (o None si todavia no hay tanta historia)."""
+        h = self.lag_hist.get(tk)
+        if not h or len(h) < 2:
+            return None
+        lim = h[-1][0] - seg
+        old = None
+        for row in h:
+            if row[0] <= lim:
+                old = row
+            else:
+                break
+        return old
+
+    def _senal_adelanto(self, s, tk, q, lo, hi):
+        h = self.lag_hist.get(tk)
+        old = self._hace(tk, s.get("ventana_seg", 15))
+        if not h or old is None:
+            return None
+        p1, m1 = h[-1][2], h[-1][3]
+        dp, dk = p1 - old[2], m1 - old[3]
+        if abs(dp) < s.get("mov_min", 0.06):
+            return None                      # BTC no se movio lo suficiente
+        sg = 1 if dp > 0 else -1
+        if dk * sg >= 0.5 * abs(dp):
+            return None                      # Kalshi ya lo reflejo: no hay adelanto
+        r = self._hace(tk, 5)
+        if r is None or (p1 - r[2]) * sg < 0:
+            return None                      # el movimiento ya se freno
+        sd = "yes" if sg > 0 else "no"
+        a = q[f"{sd}_ask"]
+        if a is None or not (lo <= a <= hi):
+            return None
+        pw = p1 if sd == "yes" else 1 - p1
+        if pw - a / 100.0 < s.get("ventaja_min", 0.05):
+            return None
+        return sd
+
+    def _giro_adelanto(self, s, tk, lado):
+        h = self.lag_hist.get(tk)
+        r = self._hace(tk, s.get("salida_seg", 10))
+        if not h or r is None:
+            return False
+        sg = 1 if lado == "yes" else -1
+        return (h[-1][2] - r[2]) * sg <= -s.get("giro_min", 0.04)
+
     def _count_today(self, sid):
         d = today_et()
         n = sum(1 for c in self.closed if c["estrategia"] == sid and c["dia"] == d)
@@ -503,6 +568,8 @@ class PaperBot:
                     if a is not None and lo <= a <= hi:
                         side = sd
                         break
+            elif s["tipo"] == "adelanto":
+                side = self._senal_adelanto(s, tk, q, lo, hi)
             elif s["tipo"] == "modelo":
                 if p is None:
                     continue
@@ -559,6 +626,9 @@ class PaperBot:
                     if len(pos["ruta"]) > 1000:
                         pos["ruta"] = pos["ruta"][-1000:]
             esc_s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == pos["estrategia"]), {})
+            if esc_s.get("tipo") == "adelanto" and bid is not None and self._giro_adelanto(esc_s, tk, pos["lado"]):
+                self._close(pid, bid, "BTC se volteo (giro de tendencia)", fee(pos["contratos"], bid))
+                continue
             niveles = niveles_stop(esc_s, pos["entrada"])
             if niveles and bid is not None:
                 piso = pos.get("piso")
@@ -695,7 +765,7 @@ class PaperBot:
                 "real": self.real.snapshot(),
                 "actualizacion": self.upd.snapshot(),
                 "sesion": self._sesion(),
-                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c")}
+                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
 
