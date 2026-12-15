@@ -1316,6 +1316,13 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 data = json.dumps([{k: v for k, v in c.items() if k != "ruta"} for c in BOT.closed])
             self._send(200, data, "application/json; charset=utf-8")
+        elif self.path.startswith("/api/archivo"):
+            try:
+                with open(ARCHIVO_VIEJO, encoding="utf-8") as f:
+                    data = f.read()
+            except Exception:
+                data = "[]"
+            self._send(200, data, "application/json; charset=utf-8")
         elif self.path.startswith("/api/estado"):
             self._send(200, json.dumps(BOT.snapshot()), "application/json; charset=utf-8")
         elif self.path in ("/", "/index.html"):
