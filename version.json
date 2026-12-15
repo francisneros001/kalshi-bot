@@ -1,9 +1,9 @@
 {
-  "version": "1.8.5",
-  "nota": "Dinero real por mercado: cada tarjeta (Bitcoin, Oro, Plata...) tiene un menú para elegir con qué modelo opera con dinero real, o ninguno.",
+  "version": "1.8.6",
+  "nota": "Borradas E3 (modelo), E4, E9, E10 y E11. Nuevas: E1 = E2 + stop que sube cada 5c (llega a +5c: stop en la entrada); E3 = E1 + stop a -30c. La tarjeta principal muestra el modelo de Bitcoin.",
   "archivos": {
-    "bot.py": "e266bcaa76816a5698a9331eda2b3b1c6254baa383e2e451dee5f335d0b59d80",
-    "real.py": "600a9336471d64f61c12c39c12c5ad2d822e7034fe7701cb4a7d258334cf8d2d",
-    "panel.html": "04a566e4156445b621b313bb08512a3de6dd7e3399d7b2da7e1d30bb6e8ef5bb"
+    "bot.py": "9ce07aebed26f353237c843e24298ba0d1e25eb20d68facc96ab056165958d66",
+    "real.py": "c7f8a3fdedc369cdee30c0ec44b87e573aea0a994ce95bffc35e29cd8bbcc572",
+    "panel.html": "c98a0c42dc37e51abbd1fa21cd0384bce1bd5f4ec642a298384594af766252ff"
   }
 }
