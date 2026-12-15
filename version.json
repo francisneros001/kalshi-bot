@@ -1,9 +1,9 @@
 {
-  "version": "1.8.4",
-  "nota": "Ajustes: todos los parámetros de cada estrategia se pueden cambiar desde el panel con botón Guardar; la meta y el stop nuevos se aplican también a las operaciones abiertas. Si falla el libro de Kalshi en un segundo, no se opera con precios atrasados.",
+  "version": "1.8.5",
+  "nota": "Dinero real por mercado: cada tarjeta (Bitcoin, Oro, Plata...) tiene un menú para elegir con qué modelo opera con dinero real, o ninguno.",
   "archivos": {
-    "bot.py": "712dd795fb28a1411216c29027c94ae6259162b72fb31e22a53729a36993bbbf",
-    "real.py": "baf260c74c234d0e8309dc8b0abfc7fb6a65976c2b1d2fa3bc806842be8cae7b",
-    "panel.html": "6de454ab3398cc411aabf3d388ab59b6b0ec466ef8e280e8713f8debf00c0213"
+    "bot.py": "e266bcaa76816a5698a9331eda2b3b1c6254baa383e2e451dee5f335d0b59d80",
+    "real.py": "600a9336471d64f61c12c39c12c5ad2d822e7034fe7701cb4a7d258334cf8d2d",
+    "panel.html": "04a566e4156445b621b313bb08512a3de6dd7e3399d7b2da7e1d30bb6e8ef5bb"
   }
 }
