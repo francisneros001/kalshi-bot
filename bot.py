@@ -86,6 +86,14 @@ SIGMA_DEF = {"btc": 0.00008}
 
 # Estrategias nuevas que se agregan solas a config.json (sin tocar tus ajustes de las demas)
 NUEVAS = [
+    {"id": "f85_68_stop30", "nombre": "E4 \u00b7 Favorito 85-89c (faltan 6-8 min) + stop -30c",
+     "descripcion": "Mejor escenario del historial de un mes (14 nov-15 dic): compra el favorito a 85-89c cuando faltan 6-8 min; vende si baja 30c; si no, espera el resultado. Historico: +$0.09 por operacion de $10.",
+     "tipo": "favorito", "activa": True, "precio_min": 85, "precio_max": 89, "seg_min": 360, "seg_max": 480,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "stop_c": 30},
+    {"id": "f85_12_meta5", "nombre": "E5 \u00b7 Favorito 85-89c (faltan 1-2 min) + meta +5c",
+     "descripcion": "Segundo mejor escenario del historial: compra el favorito a 85-89c cuando faltan 1-2 min y pone venta a +5c; si no llega, espera el resultado. Historico: +$0.29 por operacion de $10 (pocas operaciones).",
+     "tipo": "favorito", "activa": True, "precio_min": 85, "precio_max": 89, "seg_min": 60, "seg_max": 120,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "meta_c": 5},
     {"id": "fav_sube5", "nombre": "E1 \u00b7 E2 + stop que sube cada 5c",
      "descripcion": "Misma entrada que E2 (75-85c, faltan 9-11 min). Cuando sube 5c sobre la entrada pone el stop en la entrada (compra a 75: llega a 80, stop 75) y lo sube 5c cada vez que sube 5c (85: stop 80; 90: stop 85...). Si baja al stop vende; si no, espera el resultado.",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
@@ -824,6 +832,8 @@ class PaperBot:
             return
         meta = s.get("meta_pct")
         target = min(ask * (1 + meta / 100.0), 99.0) if meta else None
+        if s.get("meta_c"):
+            target = min(ask + s["meta_c"], 99.0)
         stop_pct = s.get("stop_pct")
         stop = max(ask * (1 - stop_pct / 100.0), 1.0) if stop_pct else None
         stop_c = s.get("stop_c")
@@ -1186,7 +1196,7 @@ class PaperBot:
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
-                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "ventaja_min", "salida_tiempo", "horas_excluidas",
+                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "meta_c", "ventaja_min", "salida_tiempo", "horas_excluidas",
                                                                      "ventana_seg", "mov_min", "salida_seg", "giro_min")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
@@ -1236,7 +1246,7 @@ def _num(v, lo, hi, allow_none=False):
 PARAMS = {
     "precio_min": ("num", 1, 99), "precio_max": ("num", 1, 99),
     "seg_min": ("num", 0, 900), "seg_max": ("num", 0, 900),
-    "stop_c": ("num", 0, 99), "candado": ("num", 0, 99),
+    "stop_c": ("num", 0, 99), "meta_c": ("num", 0, 99), "candado": ("num", 0, 99),
     "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
     "trailing_inicio_c": ("num", 0, 99), "trailing_paso_c": ("num", 0, 99), "trailing_dist_c": ("num", 0, 99),
@@ -1278,6 +1288,8 @@ def aplicar_a_abiertas(s):
             e = pos["entrada"]
             meta = s.get("meta_pct")
             pos["meta"] = min(e * (1 + meta / 100.0), 99.0) if meta else None
+            if s.get("meta_c"):
+                pos["meta"] = min(e + s["meta_c"], 99.0)
             stop = max(e * (1 - s["stop_pct"] / 100.0), 1.0) if s.get("stop_pct") else None
             if s.get("stop_c"):
                 stop = max(e - s["stop_c"], 1.0)
