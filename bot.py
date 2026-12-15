@@ -64,7 +64,8 @@ NUEVAS = [
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
-RETIRAR = ["favorito", "stop_tiempo", "stop_tiempo_candado", "escalon_stop50_trailing"]
+RETIRAR = ["favorito", "stop_tiempo", "stop_tiempo_candado", "escalon_stop50_trailing",
+           "escalon_90_95", "escalon_90_95_stop50"]
 
 # Nombre (con su numero, en orden) y explicacion de cada prueba. Se aplican solos a config.json.
 NOMBRES = {

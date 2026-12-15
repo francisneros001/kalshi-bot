@@ -1,8 +1,8 @@
 {
-  "version": "1.4.2",
-  "nota": "Nueva E10: E9 + stop a -30c desde la entrada (compra a 50c: vende en 20c).",
+  "version": "1.4.3",
+  "nota": "Se retiran E7 y E8 (su historial se queda). Incluye E10: E9 + stop a -30c.",
   "archivos": {
-    "bot.py": "865a417ad3a9892bb8436f373dc656ecb180099afc9676682b4cf203a99877f5",
+    "bot.py": "e14bad36c8e18d955513142829c3d84ab0bbee5343b020b0d14c4e58219d9eea",
     "panel.html": "0660ac185c5d27997d3f27ac10fc618100fd8d96041ea3e813c561ed27b42c15"
   }
 }
