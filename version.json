@@ -1,8 +1,8 @@
 {
-  "version": "1.4.5",
-  "nota": "Nueva E11 (Adelanto): compara cada segundo BTC real con Kalshi; entra cuando BTC se mueve primero y Kalshi aun no lo refleja, y sale cuando BTC se voltea.",
+  "version": "1.4.6",
+  "nota": "Panel: todo cabe en la pantalla (sin barra horizontal); las descripciones de las estrategias se acomodan en varias lineas.",
   "archivos": {
     "bot.py": "2849b5fe2ae0d7d91aa301d83e4b4b4295c58607c9c0246926fd04c4247a2574",
-    "panel.html": "f7220af170b80e703a771f3110cfdb80eb7941e91b88f1723f96dfa0e10a07cd"
+    "panel.html": "fa3334859184c47d6f2d8dc886bb1932e79eb62283e6ec0ebc6642fd01c5a8e7"
   }
 }
