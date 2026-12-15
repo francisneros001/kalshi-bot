@@ -41,6 +41,27 @@ REAL_PRUEBA_CSV = os.path.join(DATA, "prueba_realista.csv")
 TAMANOS = [10, 25, 50, 100]
 RETRASOS = [0, 1, 2]
 RLOCK = threading.Lock()
+# Antes de esta hora (UTC) el papel usaba la lista /markets atrasada: esos resultados NO son reales.
+# Se mueven a datos/archivo_precios_atrasados.json y no se muestran (Francisco, 15 dic 2026).
+CORTE_PRECIOS_REALES = "2026-12-15T21:08:00"
+ARCHIVO_VIEJO = os.path.join(DATA, "archivo_precios_atrasados.json")
+
+
+def archivar_viejas(items, clave):
+    reales = [c for c in items if (c.get(clave) or "") >= CORTE_PRECIOS_REALES]
+    viejas = [c for c in items if (c.get(clave) or "") < CORTE_PRECIOS_REALES]
+    if viejas:
+        try:
+            prev = []
+            if os.path.exists(ARCHIVO_VIEJO):
+                with open(ARCHIVO_VIEJO, encoding="utf-8") as f:
+                    prev = json.load(f)
+            guardar_seguro(ARCHIVO_VIEJO, json.dumps(prev + viejas))
+            log(f"Archivadas {len(viejas)} operaciones con precios atrasados (no reales)")
+        except Exception as e:
+            log(f"No pude archivar operaciones viejas ({e})")
+            return items
+    return reales
 
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
@@ -441,10 +462,14 @@ class PaperBot:
         try:
             if os.path.exists(REAL_PRUEBA_JSON):
                 with open(REAL_PRUEBA_JSON, encoding="utf-8") as f:
-                    self.realista_cerradas = json.load(f)
+                    _todas = json.load(f)
+                self.realista_cerradas = archivar_viejas(_todas, "abierta")
+                if len(self.realista_cerradas) != len(_todas):
+                    guardar_seguro(REAL_PRUEBA_JSON, json.dumps(self.realista_cerradas))
         except Exception as e:
             log(f"No pude leer prueba_realista.json ({e})")
         self._load_state()
+        self._save_state()
         self.real = RealTrader(BASE, DATA, log, today_et, now_utc, parse_time)
         self.real.update_cfg(self.cfg)
         self.upd = Updater(BASE, log)
@@ -458,7 +483,7 @@ class PaperBot:
             with open(STATE_PATH, encoding="utf-8") as f:
                 st = json.load(f)
             self.positions = st.get("positions", {})
-            self.closed = st.get("closed", [])
+            self.closed = archivar_viejas(st.get("closed", []), "abierta")
             self.traded = set(tuple(x) for x in st.get("traded", []))
             self.next_id = st.get("next_id", 1)
             log(f"Estado recuperado: {len(self.positions)} abiertas, {len(self.closed)} cerradas")
