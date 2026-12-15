@@ -128,7 +128,7 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
 #anexo section{background:var(--card);border-color:var(--line);border-radius:12px}
 #mm .mkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
 #mm .mk{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0e1630}
-#mm .mk.on{border-color:#2f7d55}#mm .mk .top{display:flex;align-items:center;gap:8px}#mm .mk .top b{font-size:16px;flex:1 1 auto}
+#mm .mk.on{border-color:#2f7d55}#mm .mk{cursor:pointer}#mm .mk.sel{outline:2px solid #8fb0ff;outline-offset:1px}#mm .mk svg.sp{width:100%;height:46px;display:block}#mm .mk .top{display:flex;align-items:center;gap:8px}#mm .mk .top b{font-size:16px;flex:1 1 auto}
 #mm .mk input[type=checkbox]{width:20px;height:20px;accent-color:#36c77a}
 #mm .mk .x{min-height:28px;min-width:28px;padding:0 6px;font-size:12px}
 #mm .b.sm{min-height:36px;padding:0 12px;font-size:14px}
@@ -619,16 +619,28 @@ const diaET = t => new Date(t || Date.now()).toLocaleDateString("en-CA", {timeZo
 const hm = t => new Date(t).toLocaleTimeString("es-US", {hour:"2-digit", minute:"2-digit"});
 let SID = "favorito_espera";
 function elegirSID(d) {   // la tarjeta principal muestra el modelo de dinero real de Bitcoin (o el primero encendido)
-  const es = (d.ajustes && d.ajustes.estrategias) || [], mb = (d.lista_mercados || []).find(x => x.id === "btc");
+  const es = (d.ajustes && d.ajustes.estrategias) || [], mb = (d.lista_mercados || []).find(x => x.id === MK);
   const c = (mb && mb.modelo_real) || (es.find(s => s.activa) || es[0] || {}).id; if (c) SID = c;
 }
 const corto = s => ((s && s.nombre) || SID).split(" \u00b7 ")[0];
 let D = null, BUSY = false, EDIT = false;
-const H = [];   // [ms, btc, kalshi_mitad_si, prob_modelo, ticker]
+let H = [];   // [ms, precio, kalshi_mitad_si, prob_modelo, ticker] del mercado abierto
+let MK = "btc"; window.MKSEL = "btc"; const HS = window.HS = {};   // historia por mercado
+window.abrirMercado = id => { MK = id; window.MKSEL = id; H = HS[MK] || (HS[MK] = []); tick(); const g = q("mmGrid"); if (g) g.scrollIntoView({behavior: "smooth", block: "start"}); };
+function guardarHist(d) {
+  const now = Date.now();
+  for (const mk of (d.lista_mercados || [])) {
+    const w = (d.mercados || []).filter(m => m.seg_restantes > 0 && (m.mercado || "btc") === mk.id).sort((a, b) => a.seg_restantes - b.seg_restantes)[0];
+    const h = HS[mk.id] || (HS[mk.id] = []);
+    if (w) h.push([now, w.spot ?? (mk.id === "btc" ? d.btc : null), w.yes_bid != null && w.yes_ask != null ? (w.yes_bid + w.yes_ask) / 200 : null, w.prob_modelo, w.ticker]);
+    while (h.length && h[0][0] < now - 20 * 60e3) h.shift();
+  }
+  H = HS[MK] || (HS[MK] = []);
+}
 const msg = t => { q("mmMsg").textContent = t; };
 
 function mercado(d) {
-  const ms = (d.mercados || []).filter(m => m.seg_restantes > 0 && (m.mercado || "btc") === "btc").sort((a, b) => a.seg_restantes - b.seg_restantes);
+  const ms = (d.mercados || []).filter(m => m.seg_restantes > 0 && (m.mercado || "btc") === MK).sort((a, b) => a.seg_restantes - b.seg_restantes);
   return ms[0] || null;
 }
 function e11(d) { return ((d.ajustes && d.ajustes.estrategias) || []).find(s => s.id === SID) || null; }
@@ -761,20 +773,20 @@ function renderBot(d) {
   const pc = (d.cerradas || []).filter(t => t.estrategia === SID && (t.dia || diaET(t.cerrada)) === hoy), rc = (r.cerradas || []).filter(t => t.estrategia === SID && diaET(t.cerrada) === hoy);
   const sum = a => a.reduce((x, t) => x + (t.pnl || 0), 0), on = !!(s && s.activa), A = badge(d, s, m, rp, pp), Dd = dirHTML(m);
   const ep = ((d.estadisticas || []).find(x => x.id === SID) || {}).hoy || {}, er = ((r.estadisticas || []).find(x => x.id === SID) || {}).hoy || {};
-  const mb = (d.lista_mercados || []).find(x => x.id === "btc"), pP = mb ? mb.hoy_pnl : (ep.pnl ?? sum(pc)), nP = mb ? mb.hoy_operaciones : (ep.operaciones ?? pc.length), pR = er.pnl ?? sum(rc), nR = er.operaciones ?? rc.length;
+  const mb = (d.lista_mercados || []).find(x => x.id === MK), pP = mb ? mb.hoy_pnl : (ep.pnl ?? sum(pc)), nP = mb ? mb.hoy_operaciones : (ep.operaciones ?? pc.length), pR = er.pnl ?? sum(rc), nR = er.operaciones ?? rc.length;
   const realOn = r.activado && !r.parado && (r.estrategias || []).includes(SID);
   const left = m ? Math.max(0, m.seg_restantes | 0) : null, mid = m && m.yes_bid != null && m.yes_ask != null ? Math.round((m.yes_bid + m.yes_ask) / 2) : null;
   q("mmGrid").innerHTML = `<article class="card bot" aria-label="Bot Bitcoin">
-   <div class="bh"><h2>Bitcoin<small>KXBTC15M · ${E(s ? s.nombre : SID)}</small></h2><span class="st${on ? " on" : ""}"><i></i>${on ? "Operando" : "Apagado"}</span></div>
+   <div class="bh"><h2>${E(mb ? mb.nombre : "Bitcoin")}<small>${E(mb ? mb.serie : "")} · ${E(s ? s.nombre : SID)}</small></h2><span class="st${on ? " on" : ""}"><i></i>${on ? "Operando" : "Apagado"}</span></div>
    <div class="bl"><div class="${A.c}">${A.h}</div>
     <div><p class="cap" style="margin:0 0 4px">DIRECCIÓN EN VIVO</p><div class="${Dd.c}">${Dd.h}</div>
      <div class="fig2"><svg id="mmT"></svg></div>
      <div class="leg"><span><i style="background:#8fb0ff"></i>BTC</span><span><i style="background:#e0566b"></i>Objetivo</span><span><i style="background:#f0b44c"></i>Tendencia 3 min</span><span><i style="background:#ffffff80"></i>Modelo</span></div>
      <p class="cap" style="margin:6px 0 0">KALSHI SUBE %</p><div class="fig3"><svg id="mmK"></svg></div></div></div>
-   <div class="kv"><span>Cierra en <b class="num">${left == null ? "--:--" : (left/60|0) + ":" + String(left%60).padStart(2,"0")}</b></span><span>BTC <b class="num">${d.btc ? "$" + fP(d.btc) : "—"}</b></span><span>Objetivo <b class="num">${m && m.strike ? "$" + fP(m.strike) : "—"}</b></span><span>Kalshi sube <b class="num">${mid != null ? mid + "%" : "—"}</b></span><span>Hoy papel <b class="num ${pP > 0 ? "g" : pP < 0 ? "r" : ""}">${usd(pP)}</b> (${nP} ops)</span><span>Hoy real <b class="num ${pR > 0 ? "g" : pR < 0 ? "r" : ""}">${usd(pR)}</b> (${nR} ops)</span></div>
+   <div class="kv"><span>Cierra en <b class="num">${left == null ? "--:--" : (left/60|0) + ":" + String(left%60).padStart(2,"0")}</b></span><span>${E(mb ? mb.nombre : "BTC")} <b class="num">${mb && mb.precio ? "$" + fP(mb.precio) : "—"}</b></span><span>Objetivo <b class="num">${m && m.strike ? "$" + fP(m.strike) : "—"}</b></span><span>Kalshi sube <b class="num">${mid != null ? mid + "%" : "—"}</b></span><span>Hoy papel <b class="num ${pP > 0 ? "g" : pP < 0 ? "r" : ""}">${usd(pP)}</b> (${nP} ops)</span><span>Hoy real <b class="num ${pR > 0 ? "g" : pR < 0 ? "r" : ""}">${usd(pR)}</b> (${nR} ops)</span></div>
    ${rp ? posHTML(rp, true) : pp ? posHTML(pp, false) : ""}
-   <div class="live2"><span class="mut">Monto real <b style="color:var(--tx)">$${E(r.monto_por_operacion)}</b> por operación</span><span>${realOn ? '<span class="tag real">COMPRA CON DINERO REAL</span>' : r.activado && !(r.estrategias || []).includes(SID) ? `<span class="err">${E(corto(s))} no está elegido para dinero real en Bitcoin (menú 💰 de la tarjeta Bitcoin)</span>` : '<span class="mut">Dinero real apagado: opera solo en papel</span>'}</span></div>
-   <div class="bc"><button class="sw${on ? " on" : ""}" id="mmPow" aria-pressed="${on}"><i></i>Bitcoin ${E(corto(s))} ${on ? "ENCENDIDO" : "APAGADO"}</button>
+   <div class="live2"><span class="mut">Monto real <b style="color:var(--tx)">$${E(r.monto_por_operacion)}</b> por operación</span><span>${realOn ? '<span class="tag real">COMPRA CON DINERO REAL</span>' : r.activado && !(r.estrategias || []).includes(SID) ? `<span class="err">${E(corto(s))} no está elegido para dinero real en este mercado (menú 💰 de su tarjeta)</span>` : '<span class="mut">Dinero real apagado: opera solo en papel</span>'}</span></div>
+   <div class="bc"><button class="sw${on ? " on" : ""}" id="mmPow" aria-pressed="${on}"><i></i>${E(mb ? mb.nombre : "Bitcoin")} ${E(corto(s))} ${on ? "ENCENDIDO" : "APAGADO"}</button>
     ${rp ? `<button class="b b3" id="mmSell">⚡ Vender ya · ~${ct(rp.bid)}</button>` : ""}<button class="b b2" id="mmOpen">Ver banco de pruebas ↓</button></div>
   </article>`;
   drawTrend(q("mmT"), m); drawK(q("mmK"), m);
@@ -827,10 +839,8 @@ function renderHead(d) {
 }
 async function tick() {
   if (BUSY) return; BUSY = true;
-  try { const d = await (await fetch("/api/estado", {cache: "no-store"})).json(); D = d; elegirSID(d);
+  try { const d = await (await fetch("/api/estado", {cache: "no-store"})).json(); D = d; guardarHist(d); elegirSID(d);
     const m = mercado(d);
-    H.push([Date.now(), d.btc, m && m.yes_bid != null && m.yes_ask != null ? (m.yes_bid + m.yes_ask) / 200 : null, m ? m.prob_modelo : null, m ? m.ticker : null]);
-    while (H.length && H[0][0] < Date.now() - 20 * 60e3) H.shift();
     renderHead(d); renderAcc(d); renderBot(d); renderStats(d); if (window.renderMk) window.renderMk(d);
   } catch (e) { q("mmConn").textContent = "sin conexión con el bot"; q("mmConn").className = "tag"; }
   finally { BUSY = false; }
@@ -856,14 +866,30 @@ window.renderMk = d => {
   const ES = (d.ajustes && d.ajustes.estrategias) || [];
   const opts = m => `<option value="">Ninguno (sin dinero real)</option>` + ES.map(s => { const ok = m.spot || s.tipo === "favorito";
     return `<option value="${E(s.id)}"${m.modelo_real === s.id ? " selected" : ""}${ok ? "" : " disabled"}>${E(s.nombre)}${ok ? "" : " (necesita precio cada seg.)"}</option>`; }).join("");
-  box.innerHTML = L.map(m => `<div class="mk${m.activo ? " on" : ""}" data-id="${E(m.id)}">
+  box.innerHTML = L.map(m => `<div class="mk${m.activo ? " on" : ""}${window.MKSEL === m.id ? " sel" : ""}" data-id="${E(m.id)}" title="Toca para abrir su panel completo">
    <div class="top"><input type="checkbox" data-sel="${E(m.id)}" ${SEL.has(m.id) ? "checked" : ""} aria-label="Seleccionar ${E(m.nombre)}"><b>${E(m.nombre)}</b><span class="st${m.activo ? " on" : ""}"><i></i>${m.activo ? "Probando" : "Apagado"}</span>${m.id !== "btc" ? `<button class="ib x" data-q="${E(m.id)}" aria-label="Quitar ${E(m.nombre)}">✕</button>` : ""}</div>
    <div class="kv"><span>${E(m.serie)}</span><span>Precio <b class="num">${m.spot ? fp(m.precio) : "sin precio cada seg."}</b></span><span>Ventanas <b>${m.ventanas}</b></span></div>
    <div class="kv"><span>Hoy <b class="num ${m.hoy_pnl > 0 ? "g" : m.hoy_pnl < 0 ? "r" : ""}">${usd(m.hoy_pnl)}</b> (${m.hoy_operaciones} ops${m.hoy_aciertos_pct != null ? " · " + m.hoy_aciertos_pct + "%" : ""})</span>${m.abiertas ? `<span>Abiertas <b>${m.abiertas}</b></span>` : ""}${m.real ? '<span class="tag real" style="font-size:10px;padding:1px 6px">REAL</span>' : ""}</div>
    ${!m.spot ? '<span class="err">Solo E2/E4 (miran solo a Kalshi)</span>' : m.spot === "PAXG-USD" ? '<span class="mut" style="font-size:12px">Precio aproximado (PAXG), se calibra al abrir cada ventana</span>' : ""}
+   <svg class="sp" data-sp="${E(m.id)}"></svg>
    <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:6px 0">💰 Dinero real con <select data-mr="${E(m.id)}" style="flex:1;min-width:0">${opts(m)}</select></label>
    <button class="sw${m.activo ? " on" : ""}" data-p="${E(m.id)}" aria-pressed="${m.activo}"><i></i>${E(m.nombre)} ${m.activo ? "ENCENDIDO" : "APAGADO"}</button></div>`).join("");
+  box.querySelectorAll("svg[data-sp]").forEach(sp);
 };
+function sp(svg) {   // mini grafica: Kalshi SÍ % de la ventana actual (verde si va arriba de 50%)
+  const W = svg.clientWidth, Hh = svg.clientHeight; if (!W || !Hh) return;
+  const h = (window.HS || {})[svg.dataset.sp] || [], last = h.length ? h[h.length - 1][4] : null;
+  const k = h.filter(p => p[2] != null && p[4] === last && p[0] >= Date.now() - 15 * 60e3);
+  if (k.length < 2) { svg.innerHTML = `<text x="${W/2}" y="${Hh/2+4}" text-anchor="middle" font-size="11" fill="#9aa6c9">${last ? "Juntando precios…" : "Sin ventana (enciéndelo para ver la gráfica)"}</text>`; return; }
+  const t0 = k[0][0], t1 = k[k.length - 1][0], X = t => 2 + (t - t0) / ((t1 - t0) || 1) * (W - 4), Y = y => 3 + (1 - y) * (Hh - 6), v = k[k.length - 1][2];
+  svg.innerHTML = `<line x1="0" x2="${W}" y1="${Y(.5)}" y2="${Y(.5)}" stroke="#fff" opacity=".18" stroke-dasharray="3 4"/><polyline fill="none" stroke="${v >= .5 ? "#36c77a" : "#e0566b"}" stroke-width="2" points="${k.map(p => X(p[0]).toFixed(1) + "," + Y(p[2]).toFixed(1)).join(" ")}"/><text x="${W-2}" y="12" text-anchor="end" font-size="11" fill="#cfd7f2">SÍ ${Math.round(v * 100)}%</text>`;
+}
+document.addEventListener("click", e => {
+  const c = e.target.closest && e.target.closest("#mkList .mk"); if (!c) return;
+  if (e.target.closest("button,select,input,label,option")) return;
+  window.MKSEL = c.dataset.id; document.querySelectorAll("#mkList .mk").forEach(x => x.classList.toggle("sel", x === c));
+  if (window.abrirMercado) window.abrirMercado(c.dataset.id);
+});
 document.addEventListener("change", e => { const c = e.target.closest && e.target.closest("[data-sel]"); if (!c) return; c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel); });
 document.addEventListener("change", async e => {
   const s = e.target.closest && e.target.closest("select[data-mr]"); if (!s) return;
