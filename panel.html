@@ -500,7 +500,7 @@ function renderAjustes(d) {
   $("ajreal").innerHTML = `
     <div class="row"><label><input type="checkbox" id="r-act" ${r.activado ? "checked" : ""}> <b>Encender dinero real</b></label>
       <span class="note">Usa los montos de abajo, y la meta y el stop de cada estrategia de arriba.</span></div>
-    <div class="row">Estrategias con dinero real: ${ests.map(s => `<label><input type="checkbox" class="r-est" value="${esc(s.id)}" ${r.estrategias.includes(s.id) ? "checked" : ""}> ${esc((s.nombre||s.id).split(" \u00b7 ")[0])} <span class="mut">(${esc(s.id)})</span></label>`).join(" ")}</div>
+    <div class="row">Dinero real por mercado (se cambia en cada tarjeta de mercado, arriba): ${(d.lista_mercados || []).map(m => `<b>${esc(m.nombre)}</b> → ${esc(m.modelo_real ? ((ests.find(s => s.id === m.modelo_real) || {}).nombre || m.modelo_real).split(" \u00b7 ")[0] : "ninguno")}`).join(" · ")}</div>
     <div class="row">
       <label>Monto por operación $ <input type="number" id="r-monto" min="1" value="${v(r.monto_por_operacion)}"></label>
       <label>Máx. operaciones/día (0 = sin límite) <input type="number" id="r-max" min="0" value="${v(r.max_operaciones_dia)}"></label>
@@ -834,15 +834,25 @@ async function api(body) { const r = await fetch("/api/mercados", {method: "POST
 async function hacer(body, ok) { try { const x = await api(body); msg(x.ok ? (ok || x.mensaje) : "No se pudo: " + x.error); return x.ok; } catch (e) { msg("No pude hablar con el bot."); return false; } }
 window.renderMk = d => {
   L = d.lista_mercados || []; const box = q("mkList"); if (!box) return;
-  const fa = document.activeElement; if (fa && box.contains(fa) && fa.matches("input")) return;
+  const fa = document.activeElement; if (fa && box.contains(fa) && fa.matches("input,select")) return;
+  const ES = (d.ajustes && d.ajustes.estrategias) || [];
+  const opts = m => `<option value="">Ninguno (sin dinero real)</option>` + ES.map(s => { const ok = m.spot || s.tipo === "favorito";
+    return `<option value="${E(s.id)}"${m.modelo_real === s.id ? " selected" : ""}${ok ? "" : " disabled"}>${E(s.nombre)}${ok ? "" : " (necesita precio cada seg.)"}</option>`; }).join("");
   box.innerHTML = L.map(m => `<div class="mk${m.activo ? " on" : ""}" data-id="${E(m.id)}">
    <div class="top"><input type="checkbox" data-sel="${E(m.id)}" ${SEL.has(m.id) ? "checked" : ""} aria-label="Seleccionar ${E(m.nombre)}"><b>${E(m.nombre)}</b><span class="st${m.activo ? " on" : ""}"><i></i>${m.activo ? "Probando" : "Apagado"}</span>${m.id !== "btc" ? `<button class="ib x" data-q="${E(m.id)}" aria-label="Quitar ${E(m.nombre)}">✕</button>` : ""}</div>
    <div class="kv"><span>${E(m.serie)}</span><span>Precio <b class="num">${m.spot ? fp(m.precio) : "sin precio cada seg."}</b></span><span>Ventanas <b>${m.ventanas}</b></span></div>
    <div class="kv"><span>Hoy <b class="num ${m.hoy_pnl > 0 ? "g" : m.hoy_pnl < 0 ? "r" : ""}">${usd(m.hoy_pnl)}</b> (${m.hoy_operaciones} ops${m.hoy_aciertos_pct != null ? " · " + m.hoy_aciertos_pct + "%" : ""})</span>${m.abiertas ? `<span>Abiertas <b>${m.abiertas}</b></span>` : ""}${m.real ? '<span class="tag real" style="font-size:10px;padding:1px 6px">REAL</span>' : ""}</div>
    ${!m.spot ? '<span class="err">Solo E2/E4 (miran solo a Kalshi)</span>' : m.spot === "PAXG-USD" ? '<span class="mut" style="font-size:12px">Precio aproximado (PAXG), se calibra al abrir cada ventana</span>' : ""}
+   <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:6px 0">💰 Dinero real con <select data-mr="${E(m.id)}" style="flex:1;min-width:0">${opts(m)}</select></label>
    <button class="sw${m.activo ? " on" : ""}" data-p="${E(m.id)}" aria-pressed="${m.activo}"><i></i>${E(m.nombre)} ${m.activo ? "ENCENDIDO" : "APAGADO"}</button></div>`).join("");
 };
 document.addEventListener("change", e => { const c = e.target.closest && e.target.closest("[data-sel]"); if (!c) return; c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel); });
+document.addEventListener("change", async e => {
+  const s = e.target.closest && e.target.closest("select[data-mr]"); if (!s) return;
+  const m = L.find(x => x.id === s.dataset.mr); const nom = s.value ? s.options[s.selectedIndex].text : "";
+  if (s.value && !confirm(`${m ? m.nombre : ""}: usar ${nom} con DINERO REAL cuando el dinero real esté encendido. ¿Seguro?`)) { s.value = (m && m.modelo_real) || ""; s.blur(); return; }
+  await hacer({accion: "modelo_real", id: s.dataset.mr, modelo: s.value}); s.blur();
+});
 document.addEventListener("click", async e => {
   const t = e.target.closest && e.target.closest("[data-p],[data-q],#mkAll,#mkOn,#mkOff,#mkAdd,#mkOk,#mkNo"); if (!t) return;
   if (t.dataset.p) { const m = L.find(x => x.id === t.dataset.p); if (m) await hacer({accion: m.activo ? "apagar" : "encender", ids: [m.id]}, `${m.nombre} ${m.activo ? "apagado" : "encendido"}.`); return; }
