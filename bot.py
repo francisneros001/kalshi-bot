@@ -35,6 +35,12 @@ DATA = os.path.join(BASE, "datos")
 os.makedirs(DATA, exist_ok=True)
 STATE_PATH = os.path.join(DATA, "estado.json")
 TRADES_CSV = os.path.join(DATA, "operaciones.csv")
+# Prueba realista de E11 (Francisco, 15 dic 2026): libro de ordenes real, varios montos y retraso de la orden
+REAL_PRUEBA_JSON = os.path.join(DATA, "prueba_realista.json")
+REAL_PRUEBA_CSV = os.path.join(DATA, "prueba_realista.csv")
+TAMANOS = [10, 25, 50, 100]
+RETRASOS = [0, 1, 2]
+RLOCK = threading.Lock()
 
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
@@ -223,6 +229,48 @@ def fee(contracts, price_c):
     return math.ceil(0.07 * contracts * p * (1 - p) * 100 - 1e-9) / 100.0
 
 
+def libro(tk):
+    """Libro de ordenes de Kalshi: ofertas de compra (bids) de SI y de NO, en centavos, de menor a mayor."""
+    d = get_json(f"{KALSHI}/markets/{tk}/orderbook", timeout=4)
+    o = d.get("orderbook_fp") or d.get("orderbook") or {}
+
+    def lv(side):
+        arr = o.get(side + "_dollars")
+        if arr is not None:
+            return [(float(p) * 100.0, float(n)) for p, n in arr]
+        return [(float(p), float(n)) for p, n in (o.get(side) or [])]
+    return {"yes": lv("yes"), "no": lv("no")}
+
+
+def _caminar(niveles, qty):
+    falta, costo, n = qty, 0.0, 0
+    for p, c in niveles:
+        t = min(falta, int(c))
+        if t <= 0:
+            continue
+        costo += t * p
+        falta -= t
+        n += t
+        if falta <= 0:
+            break
+    return {"qty": n, "px": round(costo / n, 3) if n else None, "pedido": qty}
+
+
+def llenar_compra(book, lado, monto):
+    """Compra `lado` por `monto` dolares recorriendo el libro (el precio de venta de SI = 100 - compra de NO)."""
+    otro = "no" if lado == "yes" else "yes"
+    niveles = [(100.0 - p, n) for p, n in sorted(book[otro], key=lambda x: -x[0])]
+    if not niveles or niveles[0][0] <= 0:
+        return None
+    qty = int(float(monto) // (niveles[0][0] / 100.0))
+    return _caminar(niveles, qty) if qty >= 1 else None
+
+
+def llenar_venta(book, lado, qty):
+    niveles = sorted(book[lado], key=lambda x: -x[0])
+    return _caminar(niveles, qty) if niveles else None
+
+
 def asegurar_estrategias():
     """Agrega a config.json las estrategias nuevas que todavia no esten."""
     try:
@@ -388,6 +436,14 @@ class PaperBot:
         self._last_real_manage = 0
         self._quotes = {}
         self.lag_hist = {}               # ticker -> deque((t, btc, prob_modelo, mitad_kalshi)) ultimos 2 min (E11)
+        self.realista_pend = {}          # prueba realista: operaciones de E11 abiertas que se estan midiendo
+        self.realista_cerradas = []
+        try:
+            if os.path.exists(REAL_PRUEBA_JSON):
+                with open(REAL_PRUEBA_JSON, encoding="utf-8") as f:
+                    self.realista_cerradas = json.load(f)
+        except Exception as e:
+            log(f"No pude leer prueba_realista.json ({e})")
         self._load_state()
         self.real = RealTrader(BASE, DATA, log, today_et, now_utc, parse_time)
         self.real.update_cfg(self.cfg)
@@ -722,6 +778,8 @@ class PaperBot:
             "dia": today_et(), "prob_modelo": p, "ruta": [], "bid": None, "esperando_resultado": False,
         }
         self.traded.add((s["id"], tk))
+        if s.get("tipo") == "adelanto":
+            self._realista_inicio(pid, tk, side, ask)
         if self.real.activado and mk.get("real"):
             self._pending_real.append((s, tk, side, ask, close))
         log(f"ABRE #{pid} {s['id']} {tk} {side.upper()} {qty} @ {ask:.0f}c meta {target and round(target)} stop {stop and round(stop)}")
@@ -821,11 +879,138 @@ class PaperBot:
                     "comisiones": round(pos["comision_entrada"] + fee_out, 2),
                     "pnl": round(pnl, 2), "gano": pnl > 0, "version": self.upd.version})
         self.closed.append(rec)
+        if pid in self.realista_pend:
+            cierre = {"motivo": motivo, "px": px, "pnl_papel": round(pnl, 2), "contratos_papel": qty}
+            if motivo.startswith("resultado"):
+                threading.Thread(target=self._realista_resultado, args=(pid, cierre), daemon=True).start()
+            else:
+                threading.Thread(target=self._realista_muestras, args=(pid, "salida", cierre), daemon=True).start()
         log(f"CIERRA #{pid} {pos['estrategia']} {motivo} @ {px:.0f}c  P&L ${pnl:+.2f}")
         cols = ["dia", "id", "estrategia", "ticker", "lado", "entrada", "salida", "contratos",
                 "meta", "stop", "motivo", "comisiones", "pnl", "abierta", "cerrada", "prob_modelo"]
         anexar_csv(TRADES_CSV, cols, [[rec.get(c) for c in cols]])
         self._save_state()
+
+    # ---------- prueba realista (E11): libro de ordenes, montos y retraso de la orden
+    def _realista_inicio(self, pid, tk, lado, entrada_papel):
+        with RLOCK:
+            self.realista_pend[pid] = {"ticker": tk, "lado": lado, "entrada_papel": entrada_papel,
+                                       "abierta": now_utc().isoformat(), "dia": today_et(),
+                                       "entrada": None, "listo": threading.Event()}
+        threading.Thread(target=self._realista_muestras, args=(pid, "entrada"), daemon=True).start()
+
+    def _realista_muestras(self, pid, fase, cierre=None):
+        try:
+            rec = self.realista_pend.get(pid)
+            if rec is None:
+                return
+            if fase == "salida":
+                rec["listo"].wait(8)
+                if not rec.get("entrada"):
+                    with RLOCK:
+                        self.realista_pend.pop(pid, None)
+                    return
+            t0 = time.time()
+            res = {}
+            for r in RETRASOS:
+                espera = t0 + r - time.time()
+                if espera > 0:
+                    time.sleep(espera)
+                try:
+                    book = libro(rec["ticker"])
+                except Exception as e:
+                    self.errors.append(f"{dt.datetime.now():%H:%M:%S} prueba realista (libro): {e}")
+                    book = None
+                fills = {}
+                for m in TAMANOS:
+                    if book is None:
+                        fills[m] = None
+                    elif fase == "entrada":
+                        fills[m] = llenar_compra(book, rec["lado"], m)
+                    else:
+                        e = (rec["entrada"].get(r) or {}).get(m)
+                        fills[m] = llenar_venta(book, rec["lado"], e["qty"]) if e and e["qty"] else None
+                res[r] = fills
+            if fase == "entrada":
+                rec["entrada"] = res
+                rec["listo"].set()
+            else:
+                self._realista_cerrar(pid, res, cierre)
+        except Exception as e:
+            self.errors.append(f"{dt.datetime.now():%H:%M:%S} prueba realista: {e}")
+
+    def _realista_resultado(self, pid, cierre):
+        rec = self.realista_pend.get(pid)
+        if rec is None:
+            return
+        rec["listo"].wait(8)
+        self._realista_cerrar(pid, None, cierre)
+
+    def _realista_cerrar(self, pid, salida, cierre):
+        with RLOCK:
+            rec = self.realista_pend.pop(pid, None)
+        if not rec or not rec.get("entrada"):
+            return
+        resultados = {}
+        for r in RETRASOS:
+            for m in TAMANOS:
+                e = (rec["entrada"].get(r) or {}).get(m)
+                if not e or not e["qty"]:
+                    continue
+                q = e["qty"]
+                if salida is None:
+                    px_out, fee_out = cierre["px"], 0.0
+                else:
+                    s = (salida.get(r) or {}).get(m)
+                    if not s or s["px"] is None:
+                        continue
+                    px_out, fee_out = s["px"], fee(q, s["px"])
+                pnl = q * (px_out - e["px"]) / 100.0 - fee(q, e["px"]) - fee_out
+                resultados[f"{m}|{r}"] = {"pnl": round(pnl, 2), "entrada": e["px"], "salida": px_out, "qty": q,
+                                          "completo": q >= e["pedido"]}
+        out = {"id": pid, "dia": rec["dia"], "ticker": rec["ticker"], "lado": rec["lado"], "abierta": rec["abierta"],
+               "cerrada": now_utc().isoformat(), "motivo": cierre["motivo"], "entrada_papel": rec["entrada_papel"],
+               "salida_papel": cierre["px"], "pnl_papel": cierre["pnl_papel"], "resultados": resultados}
+        with RLOCK:
+            self.realista_cerradas.append(out)
+            self.realista_cerradas = self.realista_cerradas[-5000:]
+            datos = json.dumps(self.realista_cerradas)
+        try:
+            guardar_seguro(REAL_PRUEBA_JSON, datos)
+            cols = ["dia", "id", "ticker", "lado", "motivo", "entrada_papel", "salida_papel", "pnl_papel"] + \
+                   [f"pnl_{m}_{r}s" for m in TAMANOS for r in RETRASOS]
+            anexar_csv(REAL_PRUEBA_CSV, cols, [[out[c] for c in cols[:8]] +
+                                               [(resultados.get(f"{m}|{r}") or {}).get("pnl") for m in TAMANOS for r in RETRASOS]])
+        except Exception as e:
+            self.errors.append(f"{dt.datetime.now():%H:%M:%S} prueba realista (guardar): {e}")
+
+    def realista_stats(self):
+        d = today_et()
+        with RLOCK:
+            items = list(self.realista_cerradas)
+        out = {"tamanos": TAMANOS, "retrasos": RETRASOS, "midiendo": len(self.realista_pend)}
+        for label, its in (("hoy", [c for c in items if c["dia"] == d]), ("total", items)):
+            horas = None
+            if its:
+                horas = max((now_utc() - parse_time(its[0]["abierta"])).total_seconds() / 3600.0, 0.25)
+            tab = {}
+            for m in TAMANOS:
+                for r in RETRASOS:
+                    k = f"{m}|{r}"
+                    rs = [(c, c["resultados"][k]) for c in its if c["resultados"].get(k)]
+                    if not rs:
+                        tab[k] = {"ops": 0}
+                        continue
+                    pnl = sum(x["pnl"] for _, x in rs)
+                    tab[k] = {"ops": len(rs), "pnl": round(pnl, 2),
+                              "aciertos_pct": round(100 * sum(1 for _, x in rs if x["pnl"] > 0) / len(rs)),
+                              "completo_pct": round(100 * sum(1 for _, x in rs if x["completo"]) / len(rs)),
+                              "desliz_c": round(sum(x["entrada"] - c["entrada_papel"] for c, x in rs) / len(rs), 2),
+                              "proy24": round(pnl / horas * 24, 2) if horas and label == "hoy" else None}
+            out[label] = {"ops": len(its), "pnl_papel": round(sum(c["pnl_papel"] for c in its), 2), "tabla": tab}
+        if items:
+            out["desde"] = items[0]["abierta"]
+        return out
 
     # ---------- estadisticas
     def stats(self):
@@ -901,6 +1086,7 @@ class PaperBot:
                 "real": self.real.snapshot(),
                 "actualizacion": self.upd.snapshot(),
                 "sesion": self._sesion(),
+                "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
