@@ -162,6 +162,7 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
  </section>
  <div class="grid" id="mmGrid"></div>
  <div class="card" style="margin-top:14px"><p class="cap">ESTADÍSTICAS DE HOY · E11 (papel y real)</p><div class="sts" id="mmStats"></div></div>
+ <div class="card" style="margin-top:14px"><p class="cap">PRUEBA REALISTA · E11 con el libro de órdenes de Kalshi (papel)</p><p class="mut" style="margin:0 0 8px" id="rzNota">Empieza a medir con la próxima operación de E11.</p><div class="scroll"><table><thead><tr><th>Monto</th><th class="n">Ops</th><th class="n">Orden al instante</th><th class="n">1 s tarde</th><th class="n">2 s tarde</th><th class="n">Deslizamiento</th><th class="n">24 h (al instante)</th></tr></thead><tbody id="rzTab"></tbody></table></div></div>
  <div class="card" style="margin-top:14px"><p class="cap">HISTORIAL DE HOY · E11 (últimas operaciones)</p><div class="scroll"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Lado</th><th class="n">Entrada</th><th class="n">Salida</th><th>Motivo</th><th class="n">P&amp;L</th></tr></thead><tbody id="mmLog"></tbody></table></div><p class="mut" id="mmEmpty" style="margin:8px 0 0">Aún no hay operaciones de E11 hoy.</p></div>
  <div class="dlg" id="mmDlg" hidden><div class="card" role="alertdialog" aria-labelledby="mmDT"><p class="cap" style="margin:0" id="mmDT">ENCENDER DINERO REAL</p><p style="margin:0" id="mmDTx"></p><div class="ctl"><button class="b b1" id="mmYes">Sí, encender</button><button class="b b2" id="mmNo">Cancelar</button></div></div></div>
 </div>
@@ -753,6 +754,16 @@ function renderStats(d) {
   q("mmLog").innerHTML = T.slice(0, 100).map(t => `<tr><td>${hm(t.cerrada)}</td><td>${t.tipo === "REAL" ? '<span class="tag real">REAL</span>' : "Papel"}</td><td>${lbl(t.lado)} ×${t.contratos}</td><td class="n num">${ct(t.entrada)}</td><td class="n num">${ct(t.salida)}</td><td>${E(t.motivo)}</td><td class="n num ${t.pnl >= 0 ? "g" : "r"}">${sg(t.pnl)}</td></tr>`).join("");
   q("mmEmpty").hidden = !!n;
 }
+function renderRealista(d) {
+  const z = d.realista; if (!z || !q("rzTab")) return;
+  const h = z.hoy || {}, t = h.tabla || {};
+  q("rzNota").textContent = h.ops ? `${h.ops} operaciones de E11 medidas hoy${z.midiendo ? " (" + z.midiendo + " en curso)" : ""}. Papel normal ($10): ${usd(h.pnl_papel)}. Cada monto compra y vende recorriendo el libro real de Kalshi, con comisiones. "1 s / 2 s tarde" = tu orden llega con ese retraso. Deslizamiento = cuánto más caro entra que el papel normal.` : `Empieza a medir con la próxima operación de E11${z.midiendo ? " (" + z.midiendo + " en curso)" : ""}.`;
+  const cell = x => x && x.ops ? `<td class="n num ${x.pnl >= 0 ? "g" : "r"}">${sg(x.pnl)}<br><small class="mut">${sg(x.pnl / x.ops)}/op · ${x.aciertos_pct}%</small></td>` : `<td class="n mut">—</td>`;
+  q("rzTab").innerHTML = (z.tamanos || []).map(m => {
+    const x0 = t[m + "|0"] || {};
+    return `<tr><td><b>$${m}</b></td><td class="n num">${x0.ops || 0}</td>${(z.retrasos || []).map(r => cell(t[m + "|" + r])).join("")}<td class="n num">${x0.desliz_c != null ? (x0.desliz_c >= 0 ? "+" : "") + x0.desliz_c.toFixed(1) + "¢" : "—"}<br><small class="mut">${x0.completo_pct != null ? x0.completo_pct + "% llenado" : ""}</small></td><td class="n num ${(x0.proy24 || 0) >= 0 ? "g" : "r"}">${x0.proy24 != null ? sg(x0.proy24) : "—"}</td></tr>`;
+  }).join("");
+}
 function renderHead(d) {
   const age = d.ultimo_ok ? (Date.now() - Date.parse(d.ultimo_ok)) / 1000 : 999, r = d.real || {};
   q("mmConn").textContent = age < 5 ? "Kalshi en vivo" : "sin datos de Kalshi"; q("mmConn").className = "tag " + (age < 5 ? "ok" : "");
@@ -766,7 +777,7 @@ async function tick() {
     const m = mercado(d);
     H.push([Date.now(), d.btc, m && m.yes_bid != null && m.yes_ask != null ? (m.yes_bid + m.yes_ask) / 200 : null, m ? m.prob_modelo : null, m ? m.ticker : null]);
     while (H.length && H[0][0] < Date.now() - 20 * 60e3) H.shift();
-    renderHead(d); renderAcc(d); renderBot(d); renderStats(d); if (window.renderMk) window.renderMk(d);
+    renderHead(d); renderAcc(d); renderBot(d); renderStats(d); renderRealista(d); if (window.renderMk) window.renderMk(d);
   } catch (e) { q("mmConn").textContent = "sin conexión con el bot"; q("mmConn").className = "tag"; }
   finally { BUSY = false; }
 }
