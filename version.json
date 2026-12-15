@@ -1,8 +1,8 @@
 {
-  "version": "1.3.9",
-  "nota": "Posiciones abiertas con tarjeta verde/roja, P&L grande, barra de rangos (entrada, stops, escalones) y grafica mejorada. Nueva E9: E8 + stop que sube desde +20% cada 5 puntos.",
+  "version": "1.4.0",
+  "nota": "Corrige E9: ahora es E3 + stop que sube desde +20% cada 5 puntos (se retira la E9 basada en E8). Tarjetas de posiciones verde/roja con rangos.",
   "archivos": {
-    "bot.py": "1891237f1ae5269d038e624010613d0348a3d0f73db81e40cd39e799ae1a9e36",
-    "panel.html": "59565262c63f931b2758f90d67e7ddf8a16626b2189d194f3ec50753aa38f642"
+    "bot.py": "6833882a23da33a9fe45d5b620befb92e04696204958bba410ee0a410112b950",
+    "panel.html": "895f3ed7cc537a650b3c273842d724dc675321319993c5865e6053808b4905c0"
   }
 }

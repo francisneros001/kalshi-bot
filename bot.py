@@ -53,14 +53,14 @@ NUEVAS = [
     {"id": "escalon_90_95_stop50", "nombre": "E8 \u00b7 Como E7 + stop a -50%",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": 50, "monto": 10, "max_por_dia": None, "escalones": [85, 95]},
-    {"id": "escalon_stop50_trailing", "nombre": "E9 \u00b7 Como E8 + stop que sube desde +20%",
-     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
-     "meta_pct": None, "stop_pct": 50, "monto": 10, "max_por_dia": None, "escalones": [85, 95],
+    {"id": "modelo_trailing", "nombre": "E9 \u00b7 E3 + stop que sube desde +20%", "copiar_de": "modelo",
+     "tipo": "modelo", "activa": True, "precio_min": 30, "precio_max": 80, "ventaja_min": 0.05,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
      "trailing": {"inicio_pct": 20, "paso_pct": 5}},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
-RETIRAR = ["favorito", "stop_tiempo", "stop_tiempo_candado"]
+RETIRAR = ["favorito", "stop_tiempo", "stop_tiempo_candado", "escalon_stop50_trailing"]
 
 # Nombre (con su numero, en orden) y explicacion de cada prueba. Se aplican solos a config.json.
 NOMBRES = {
@@ -75,9 +75,9 @@ NOMBRES = {
                       "(vende si baja de 85c); si llega a 95c sube el stop a 95c (vende si baja de 95c)."),
     "escalon_90_95_stop50": ("E8 \u00b7 Como E7 + stop a -50%",
                              "Igual que E7, y ademas vende si el precio cae a la mitad de lo que pagaste (perdida de 50%)."),
-    "escalon_stop50_trailing": ("E9 \u00b7 Como E8 + stop que sube desde +20%",
-                                "Igual que E8, y ademas: cuando va ganando +20% desde la entrada pone un stop ahi, "
-                                "y lo sube cada 5 puntos (+25%, +30%...). Vende si el precio baja del stop."),
+    "modelo_trailing": ("E9 \u00b7 E3 + stop que sube desde +20%",
+                        "Misma entrada que E3 y sin meta, pero cuando va ganando +20% desde la entrada pone un stop ahi "
+                        "y lo sube cada 5 puntos (+25%, +30%...). Vende si el precio baja del stop; si no, espera el resultado."),
 }
 
 
@@ -224,7 +224,19 @@ def asegurar_estrategias():
             log("E7 y E8: primer escalon ahora en 85c")
             cambio = True
         ids = {e["id"] for e in ests}
-        nuevas = [dict(n) for n in NUEVAS if n["id"] not in ids and n["id"] not in ret]
+        nuevas = []
+        for n in NUEVAS:
+            if n["id"] in ids or n["id"] in ret:
+                continue
+            base = next((dict(e) for e in ests if e["id"] == n.get("copiar_de")), {})
+            for k in ("nombre", "descripcion", "escalones", "horas_excluidas", "candado", "salida_tiempo"):
+                base.pop(k, None)
+            nueva = {k: v for k, v in n.items() if k != "copiar_de"}
+            if base:  # usa tus ajustes de entrada de la estrategia original (monto, precios, ventaja, horario)
+                for k in ("tipo", "precio_min", "precio_max", "ventaja_min", "seg_min", "seg_max", "monto", "max_por_dia"):
+                    if k in base:
+                        nueva[k] = base[k]
+            nuevas.append(nueva)
         cambio = cambio or bool(nuevas)
         if nuevas:
             ests.extend(nuevas)

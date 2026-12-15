@@ -152,7 +152,7 @@ function rangeBar(p) {
   const mark = (v, col, lbl, up) => { if (v == null) return; const x = X(v);
     g += `<line x1="${x}" x2="${x}" y1="${yb-3}" y2="${yb+hb+3}" stroke="${col}" stroke-width="2"/>
       ${lbl ? `<text x="${x}" y="${up ? yb-5 : yb+hb+13}" fill="${col}" font-size="10" text-anchor="middle">${lbl}</text>` : ""}`; };
-  for (const e of niveles(p)) if (!p.piso || e > p.piso) mark(e, "#7be0a6", "", true);
+  mark(niveles(p).find(e => !p.piso || e > p.piso), "#7be0a6", "", true);
   mark(p.stop, "#ff6b63", "", false);
   mark(p.piso, "#f0b44c", "", true);
   mark(p.meta, "#2fbf71", "", true);
@@ -206,7 +206,7 @@ function posCard(p, o) {
   if (p.piso) chips.push(`<span class="chip" style="color:#f0b44c">Stop escalón ${c(p.piso)}</span>`);
   if (p.meta) chips.push(`<span class="chip" style="color:#7be0a6">Meta ${c(p.meta)}</span>`);
   const esc2 = niveles(p).filter(e => !p.piso || e > p.piso);
-  if (esc2.length) chips.push(`<span class="chip" style="color:#7be0a6">Próximos stops en ${esc2.map(e => Math.round(e) + "¢").join(" / ")}</span>`);
+  if (esc2.length) chips.push(`<span class="chip" style="color:#7be0a6">Próximos stops en ${esc2.slice(0, 3).map(e => Math.round(e) + "¢").join(" / ")}${esc2.length > 3 ? " …" : ""}</span>`);
   if (!p.stop && !p.piso && !p.meta) chips.push(`<span class="chip">Sin meta ni stop: espera el resultado</span>`);
   return `<div class="pcard ${k}">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
