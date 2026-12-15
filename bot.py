@@ -1047,6 +1047,40 @@ class PaperBot:
         except Exception as e:
             self.errors.append(f"{dt.datetime.now():%H:%M:%S} prueba realista (guardar): {e}")
 
+    def reset(self, alcance, sid=None):
+        """Empezar de cero las cuentas en papel (todo o una estrategia). Nada se borra: se archiva en datos/archivo_resets.json."""
+        ruta = os.path.join(DATA, "archivo_resets.json")
+        with LOCK:
+            if alcance == "estrategia":
+                ids = {s["id"] for s in self.cfg.get("estrategias", [])}
+                if sid not in ids:
+                    return {"ok": False, "error": "esa estrategia no existe"}
+                quitar = [c for c in self.closed if c["estrategia"] == sid]
+                self.closed = [c for c in self.closed if c["estrategia"] != sid]
+                rz = []
+            elif alcance == "todo":
+                quitar, self.closed = self.closed, []
+                with RLOCK:
+                    rz, self.realista_cerradas = self.realista_cerradas, []
+                self.started = now_utc().isoformat()
+            else:
+                return {"ok": False, "error": "opcion no valida"}
+            try:
+                prev = []
+                if os.path.exists(ruta):
+                    with open(ruta, encoding="utf-8") as f:
+                        prev = json.load(f)
+                prev.append({"cuando": now_utc().isoformat(), "alcance": alcance, "estrategia": sid,
+                             "operaciones": quitar, "prueba_realista": rz})
+                guardar_seguro(ruta, json.dumps(prev))
+            except Exception as e:
+                return {"ok": False, "error": f"no pude archivar: {e}"}
+            if rz:
+                guardar_seguro(REAL_PRUEBA_JSON, "[]")
+            self._save_state()
+        log(f"Reset de cuentas ({alcance}{' ' + sid if sid else ''}): {len(quitar)} operaciones archivadas")
+        return {"ok": True, "archivadas": len(quitar)}
+
     def realista_stats(self):
         d = today_et()
         with RLOCK:
@@ -1496,7 +1530,7 @@ class Handler(BaseHTTPRequestHandler):
             out = r.probar_conexion()
         elif self.path == "/api/actualizar":
             out = BOT.upd.revisar(instalar=True)
-        elif self.path in ("/api/ajustes", "/api/cerrar", "/api/mercados"):
+        elif self.path in ("/api/ajustes", "/api/cerrar", "/api/mercados", "/api/reset"):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
@@ -1508,6 +1542,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = guardar_ajustes(body)
             elif self.path == "/api/mercados":
                 out = guardar_mercados(body)
+            elif self.path == "/api/reset":
+                out = BOT.reset(str(body.get("alcance") or ""), body.get("id"))
             elif body.get("tipo") == "real":
                 out = r.cerrar_manual(str(body.get("id")))
             else:
