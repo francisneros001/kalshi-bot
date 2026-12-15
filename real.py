@@ -237,6 +237,7 @@ class RealTrader:
                 v += tr.get("paso_c", 5)
         if niv:
             pos["niveles"] = sorted(set(niv))
+            pos["dist"] = float((tr or {}).get("distancia_c") or 0)   # E1/E3: el stop queda X c bajo el nivel alcanzado
         if meta_pct:
             target = min(int(math.ceil(price * (1 + meta_pct / 100.0) - 1e-9)), 99)
             pos["meta"] = target
@@ -307,8 +308,9 @@ class RealTrader:
                 continue
             motivo = None
             piso = p.get("piso")
-            if piso and bid < piso:
-                motivo = f"stop que sube (llego a {piso:.0f}c y bajo)"
+            dist = float(p.get("dist") or 0)
+            if piso and (bid <= piso - dist if dist else bid < piso):
+                motivo = f"stop que sube (llego a {piso:.0f}c, stop en {piso - dist:.0f}c)"
             elif p.get("stop") and bid <= p["stop"]:
                 motivo = "stop"
             else:
