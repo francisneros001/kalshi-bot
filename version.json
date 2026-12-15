@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3",
-  "nota": "Agrega /api/archivo para analizar las operaciones viejas con precios reales.",
+  "version": "1.8.4",
+  "nota": "Ajustes: todos los parámetros de cada estrategia se pueden cambiar desde el panel con botón Guardar; la meta y el stop nuevos se aplican también a las operaciones abiertas. Si falla el libro de Kalshi en un segundo, no se opera con precios atrasados.",
   "archivos": {
-    "bot.py": "3d913dcd98c65500d8c1321f66b535b723317091c88dc7c09966e346a96f6059",
+    "bot.py": "712dd795fb28a1411216c29027c94ae6259162b72fb31e22a53729a36993bbbf",
     "real.py": "baf260c74c234d0e8309dc8b0abfc7fb6a65976c2b1d2fa3bc806842be8cae7b",
-    "panel.html": "468510a257760b185ccaa7693a16a1b3d7b41960a13fbc56dac01adf13c2ba72"
+    "panel.html": "6de454ab3398cc411aabf3d388ab59b6b0ec466ef8e280e8713f8debf00c0213"
   }
 }
