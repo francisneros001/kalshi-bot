@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bot Kalshi BTC 15 min</title>
+<title>Kalshi Money Maker · bot de PC</title>
 <style>
   :root { --bg:#0f1216; --card:#171b21; --line:#262c35; --tx:#e6e9ee; --mut:#8b94a3; --up:#2fbf71; --dn:#e5534b; --acc:#4c8dff; --warn:#e0a526; }
   * { box-sizing:border-box; }
@@ -50,6 +50,101 @@
 </style>
 </head>
 <body>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Kalshi Money Maker · bot de PC: mismo aspecto que Money Maker; el banco de pruebas va abajo como anexo */
+:root{--bg:#111a33;--card:#1a2444;--line:#2c3961;--tx:#eef2ff;--mut:#9aa6c9;--up:#36c77a;--dn:#e0566b;--acc:#8fb0ff;--warn:#f0b44c}
+body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-ui,sans-serif!important;overflow-x:clip}
+#mm{max-width:1240px;margin:0 auto;padding:clamp(14px,2.5vw,28px) max(3vw,14px) 0}
+#mm *{box-sizing:border-box;min-width:0}
+#mm .mm-h{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:16px}
+#mm h1{font-size:clamp(20px,3vw,26px);margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#mm .tag{font-size:12px;font-weight:800;padding:3px 9px;border-radius:6px;background:#3a2440;color:#ff8fa3}
+#mm .tag.real{background:#d33b4f;color:#fff}#mm .tag.ok{background:#173d2a;color:#7be0a6}#mm .tag.gr{background:#2b3557;color:var(--tx)}
+#mm .ctl{display:flex;gap:8px;flex-wrap:wrap}
+#mm .b{min-height:44px;padding:0 18px;border-radius:8px;border:0;font-weight:700;cursor:pointer;color:#fff;font:inherit;font-weight:700}
+#mm .b1{background:var(--up);color:#06251a}#mm .b2{background:#3d5a9e}#mm .b3{background:#7a2236}
+#mm .b:disabled{opacity:.4;cursor:default}
+#mm .b:focus-visible,#mm input:focus-visible,#mm select:focus-visible,#mm .ib:focus-visible,#mm .sw:focus-visible{outline:3px solid #8fb0ff;outline-offset:2px}
+#mm .msg{font-size:13px;color:var(--mut);margin:-6px 0 14px}
+#mm .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+#mm .cap{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--mut);margin:0 0 10px}
+#mm .num{font-variant-numeric:tabular-nums;white-space:nowrap}#mm .mut{color:var(--mut)}#mm .g{color:var(--up)}#mm .r{color:var(--dn)}
+#mm .acc{margin-bottom:14px;display:grid;gap:10px}
+#mm .ah{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#mm .arow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#0e1630;font-size:14px}
+#mm .arow .sp{flex:1 1 auto}
+#mm .env{font-size:11px;font-weight:800;padding:2px 7px;border-radius:5px;background:#d33b4f;color:#fff}
+#mm .ib{min-height:36px;min-width:36px;border-radius:8px;border:1px solid var(--line);background:#0e1630;color:var(--tx);cursor:pointer;font:inherit;font-weight:700;padding:0 10px}
+#mm .ib:hover{border-color:#8fb0ff}
+#mm .err{font-size:12px;color:var(--warn)}
+#mm .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;flex:1 1 100%;margin-top:6px}
+#mm .set label{display:grid;gap:4px;font-size:12px;color:var(--mut)}
+#mm .set input{min-height:42px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#0e1630;color:var(--tx);width:100%}
+#mm .ests{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--tx)}
+#mm .ests label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--tx)}
+#mm .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:14px}
+#mm .bot{display:grid;gap:10px}
+#mm .bh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#mm .bh h2{font-size:19px;margin:0;flex:1 1 auto;color:var(--tx);text-transform:none;letter-spacing:0;font-weight:800}
+#mm .bh h2 small{font-size:12px;font-weight:600;color:var(--mut);margin-left:6px}
+#mm .st{font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px}#mm .st i{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+#mm .st.on i{background:var(--up);animation:mmb 1.4s infinite}@keyframes mmb{50%{opacity:.3}}
+#mm .bl{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:8px 14px;align-items:center}
+@media(max-width:560px){#mm .bl{grid-template-columns:1fr}}
+#mm .act{display:block;border-radius:10px;padding:10px 12px;text-align:center;background:#3a4466;color:#e6e9f5}
+#mm .act b{display:block;font-size:22px;font-weight:800;line-height:1.05}
+#mm .act span{display:block;font-size:13px;font-weight:600;margin-top:4px}
+#mm .act em{display:block;font-style:normal;font-size:12px;margin-top:6px;padding:3px 6px;border-radius:5px;background:#0004}
+#mm .act.yes{background:#1f9d5c;color:#fff}#mm .act.no{background:#d33b4f;color:#fff}#mm .act.hold{background:#2d4a86;color:#fff}#mm .act.off{background:#2b3557;color:var(--mut)}
+#mm .dir{font-size:18px;font-weight:800;line-height:1.1}
+#mm .dir small{display:block;font-size:13px;font-weight:600;margin-top:4px}
+#mm .fig2{position:relative;height:130px}#mm .fig2>svg{position:absolute;inset:0;width:100%;height:100%}
+#mm .fig3{position:relative;height:38px}#mm .fig3>svg{position:absolute;inset:0;width:100%;height:100%}
+#mm .leg{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:11px;color:var(--mut);margin-top:6px}#mm .leg i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
+#mm .kv{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mut)}#mm .kv b{color:var(--tx)}
+#mm .live2{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px;font-size:13px}
+#mm .bc{display:flex;gap:8px;flex-wrap:wrap}#mm .bc .b{min-height:40px;padding:0 14px;font-size:14px}
+#mm .sw{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--line);background:#0e1630;color:var(--tx);font:inherit;font-weight:800;cursor:pointer}
+#mm .sw i{width:30px;height:16px;border-radius:8px;background:#3a4466;position:relative}#mm .sw i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s}
+#mm .sw.on{border-color:var(--up)}#mm .sw.on i{background:var(--up)}#mm .sw.on i::after{left:16px}
+#mm .pos{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0e1630}
+#mm .pnl{font-size:30px;font-weight:800;line-height:1.1}
+#mm .rng{height:10px;border-radius:5px;margin:4px 0;position:relative}#mm .rng b{position:absolute;top:-4px;width:4px;height:18px;border-radius:2px;background:#fff}
+#mm .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);margin:0}#mm .row:last-child{border:0}
+#mm .sts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+#mm .tl{background:#0e1630;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:2px}#mm .tl span{font-size:12px;color:var(--mut)}#mm .tl b{font-size:22px;font-weight:800}#mm .tl small{font-size:12px;color:var(--mut)}
+#mm table{width:100%;border-collapse:collapse;font-size:14px}#mm th,#mm td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}#mm th{font-size:12px;color:var(--mut);font-weight:600}#mm td.n,#mm th.n{text-align:right}
+#mm .scroll{overflow-x:auto}
+#mm .dlg{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:16px;z-index:20}
+#mm .dlg .card{width:min(460px,100%);display:grid;gap:10px}
+#anexo{max-width:1240px;margin:16px auto 30px;padding:0 max(3vw,14px)}
+#anexo>summary{cursor:pointer;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-weight:800;font-size:16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+#anexo>summary::-webkit-details-marker{display:none}
+#anexo>summary::after{content:"▼ Abrir";font-size:13px;color:var(--mut);font-weight:700}
+#anexo[open]>summary::after{content:"▲ Cerrar"}
+#anexo>summary small{display:block;font-size:12px;font-weight:600;color:var(--mut)}
+#anexo header,#anexo main{padding-left:0;padding-right:0}
+#anexo section{background:var(--card);border-color:var(--line);border-radius:12px}
+[hidden]{display:none!important}
+</style>
+<div id="mm">
+ <div class="mm-h">
+  <h1>Kalshi Money Maker <span class="tag gr">BOT DE PC · lee cada segundo</span> <span class="tag" id="mmConn">conectando…</span> <span class="tag" id="mmReal">DINERO REAL: —</span></h1>
+  <div class="ctl"><button class="b b1" id="mmOn">💰 Encender dinero real</button><button class="b b3" id="mmOff">⛔ Apagar dinero real</button></div>
+ </div>
+ <p class="msg" id="mmMsg">Este es el bot de tu PC. Corre E11 leyendo BTC y Kalshi cada segundo. Abajo está el banco de pruebas completo.</p>
+ <section class="card acc" aria-label="Cuenta de Kalshi">
+  <div class="ah"><p class="cap" style="margin:0">CUENTA DE KALSHI · DINERO REAL</p></div>
+  <div id="mmAcc"></div>
+ </section>
+ <div class="grid" id="mmGrid"></div>
+ <div class="card" style="margin-top:14px"><p class="cap">ESTADÍSTICAS DE HOY · E11 (papel y real)</p><div class="sts" id="mmStats"></div></div>
+ <div class="card" style="margin-top:14px"><p class="cap">HISTORIAL DE HOY · E11</p><div class="scroll"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Lado</th><th class="n">Entrada</th><th class="n">Salida</th><th>Motivo</th><th class="n">P&amp;L</th></tr></thead><tbody id="mmLog"></tbody></table></div><p class="mut" id="mmEmpty" style="margin:8px 0 0">Aún no hay operaciones de E11 hoy.</p></div>
+ <div class="dlg" id="mmDlg" hidden><div class="card" role="alertdialog" aria-labelledby="mmDT"><p class="cap" style="margin:0" id="mmDT">ENCENDER DINERO REAL</p><p style="margin:0" id="mmDTx"></p><div class="ctl"><button class="b b1" id="mmYes">Sí, encender</button><button class="b b2" id="mmNo">Cancelar</button></div></div></div>
+</div>
+
+<details id="anexo"><summary><span>🧪 Banco de pruebas en papel<small>Todas las estrategias, ajustes, dinero real en detalle, actualizaciones y resultados</small></span></summary>
 <header>
   <h1>Bot Kalshi BTC 15 min</h1>
   <span class="pill" id="conn">conectando…</span>
@@ -126,6 +221,7 @@
     <div id="errs" class="note"></div>
   </section>
 </main>
+</details>
 <script>
 const $ = id => document.getElementById(id);
 const money = v => v == null ? "—" : (v >= 0 ? "+$" : "−$") + Math.abs(v).toFixed(2);
@@ -437,6 +533,219 @@ function renderReal(r) {
 }
 refresh();
 setInterval(refresh, 1000);
+</script>
+<script>
+/* Vista Money Maker del bot de PC: lee /api/estado cada segundo; el anexo de abajo es el panel original */
+(() => {
+const q = id => document.getElementById(id);
+const E = s => String(s ?? "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const usd = x => x == null ? "—" : (x < 0 ? "−$" : "$") + Math.abs(x).toFixed(2);
+const sg = x => x == null ? "—" : (x >= 0 ? "+$" : "−$") + Math.abs(x).toFixed(2);
+const ct = x => x == null ? "—" : Math.round(x) + "¢";
+const lbl = s => s === "yes" ? "SÍ" : "NO";
+const fP = x => x == null ? "—" : x.toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2});
+const diaET = t => new Date(t || Date.now()).toLocaleDateString("en-CA", {timeZone:"America/New_York"});
+const hm = t => new Date(t).toLocaleTimeString("es-US", {hour:"2-digit", minute:"2-digit"});
+const SID = "adelanto";
+let D = null, BUSY = false, EDIT = false;
+const H = [];   // [ms, btc, kalshi_mitad_si, prob_modelo, ticker]
+const msg = t => { q("mmMsg").textContent = t; };
+
+function mercado(d) {
+  const ms = (d.mercados || []).filter(m => m.seg_restantes > 0).sort((a, b) => a.seg_restantes - b.seg_restantes);
+  return ms[0] || null;
+}
+function e11(d) { return ((d.ajustes && d.ajustes.estrategias) || []).find(s => s.id === SID) || null; }
+function nombre(d, id) { const s = ((d.ajustes && d.ajustes.estrategias) || []).find(x => x.id === id); return s ? (s.nombre || id).split(" · ")[0] : id; }
+
+async function api(url, body) {
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})});
+  return r.json();
+}
+function realBody(r, cambios) {
+  return {real: Object.assign({activado: r.activado, estrategias: r.estrategias, monto_por_operacion: r.monto_por_operacion,
+    max_operaciones_dia: r.max_operaciones_dia, perdida_max_dia: r.perdida_max_dia, llave_id: r.llave_id || ""}, cambios)};
+}
+function soltarAnexo() { try { ajListo = false; } catch (e) {} }   // que el formulario del anexo se vuelva a leer
+
+/* ---------- cuenta ---------- */
+function renderAcc(d) {
+  if (EDIT) return;
+  const r = d.real || {}, lim = (x, f, u) => +x ? f(x) : u;
+  const ests = (r.estrategias || []).map(id => nombre(d, id)).join(", ") || "ninguna";
+  q("mmAcc").innerHTML = `<div class="arow"><b>Tu cuenta (llave en esta PC)</b><span class="env">REAL</span>
+    <span class="mut">ID ${E((r.llave_id || "—").slice(0, 8))}…</span><span>Saldo <b class="num">${r.saldo != null ? usd(r.saldo) : "—"}</b></span>
+    <span class="mut">$${E(r.monto_por_operacion)} por operación · ${lim(r.perdida_max_dia, x => "pérdida máx. $" + x + "/día", "pérdida sin límite")} · ${lim(r.max_operaciones_dia, x => x + " ops/día", "operaciones sin límite")}</span>
+    <span class="mut">Estrategia real: <b style="color:var(--tx)">${E(ests)}</b></span><span class="sp"></span>
+    ${r.llave_error ? `<span class="err">⚠ ${E(r.llave_error)}</span>` : r.llave_lista ? `<span class="g" style="font-size:12px">✓ llave puesta</span>` : `<span class="err">Falta la llave: ponla en el anexo (Dinero real)</span>`}
+    <button class="ib" id="mmLim">⚙ Límites</button><button class="ib" id="mmProbar">Probar</button></div>`;
+  q("mmLim").onclick = () => abrirLimites(d);
+  q("mmProbar").onclick = async () => { msg("Probando conexión con Kalshi…");
+    try { const x = await api("/api/probar"); msg(x.saldo != null ? "Conexión correcta. Saldo en Kalshi: $" + x.saldo.toFixed(2) : "Error: " + (x.error || "desconocido")); }
+    catch (e) { msg("No pude hablar con el bot."); } };
+}
+function abrirLimites(d) {
+  EDIT = true; const r = d.real || {}, ests = (d.ajustes && d.ajustes.estrategias) || [];
+  q("mmAcc").innerHTML = `<div class="arow"><b>Límites del dinero real</b><span class="sp"></span>
+   <div class="set">
+    <label>Monto por operación ($)<input id="mlM" type="number" min="1" step="1" value="${E(r.monto_por_operacion)}"></label>
+    <label>Pérdida máx. del día ($) · 0 = sin límite<input id="mlP" type="number" min="0" step="1" value="${E(r.perdida_max_dia)}"></label>
+    <label>Máx. operaciones / día · 0 = sin límite<input id="mlO" type="number" min="0" max="100000" step="1" value="${E(r.max_operaciones_dia)}"></label>
+    <div class="ests"><span class="mut">Estrategias con dinero real:</span>${ests.map(s => `<label><input type="checkbox" class="mlE" value="${E(s.id)}" ${(r.estrategias || []).includes(s.id) ? "checked" : ""}> ${E((s.nombre || s.id).split(" · ")[0])}</label>`).join("")}</div>
+    <div class="ctl" style="grid-column:1/-1;align-items:center"><button class="b b1" id="mlOk" style="min-height:36px">Guardar límites</button><button class="b b2" id="mlNo" style="min-height:36px">Cancelar</button></div>
+   </div></div>`;
+  q("mlNo").onclick = () => { EDIT = false; renderAcc(D); };
+  q("mlOk").onclick = async () => {
+    const m = q("mlM").value.trim(), p = q("mlP").value.trim(), o = q("mlO").value.trim();
+    if (!(+m >= 1) || !(+p >= 0) || p === "" || !(+o >= 0) || o === "" || +o > 100000) { msg("Revisa los números: monto de $1 o más; pérdida y operaciones de 0 (sin límite) en adelante, operaciones hasta 100000."); return; }
+    const est = [...document.querySelectorAll(".mlE:checked")].map(x => x.value);
+    try { const x = await api("/api/ajustes", realBody(D.real, {monto_por_operacion: m, perdida_max_dia: p, max_operaciones_dia: o, estrategias: est}));
+      if (!x.ok) { msg("No se guardó: " + x.error); return; }
+      EDIT = false; soltarAnexo(); msg(`Límites guardados: $${m} por operación · ${+p ? "pérdida máx. $" + p + "/día" : "pérdida sin límite"} · ${+o ? o + " operaciones/día" : "operaciones sin límite"}.`); tick();
+    } catch (e) { msg("No pude hablar con el bot."); } };
+}
+
+/* ---------- dinero real: encender / apagar ---------- */
+q("mmOn").onclick = () => { const r = D && D.real; if (!r) return;
+  if (!r.llave_lista) { msg("Primero pon tu llave de Kalshi (anexo de abajo → Dinero real)."); return; }
+  if (!(r.estrategias || []).length) { msg("Elige al menos una estrategia en ⚙ Límites."); return; }
+  q("mmDTx").innerHTML = `Con el dinero real <b class="r">ENCENDIDO</b>, el bot comprará y venderá solo en tu cuenta de Kalshi con <b>$${E(r.monto_por_operacion)} por operación</b>, usando ${E((r.estrategias || []).map(id => nombre(D, id)).join(", "))}. ${+r.perdida_max_dia ? "Se detiene al perder $" + E(r.perdida_max_dia) + " en el día." : "<b class=\"r\">Sin límite de pérdida</b>: solo se detiene si lo apagas."}`;
+  q("mmDlg").hidden = false; q("mmYes").focus(); };
+q("mmNo").onclick = () => { q("mmDlg").hidden = true; };
+q("mmYes").onclick = async () => { q("mmDlg").hidden = true;
+  try { const x = await api("/api/ajustes", realBody(D.real, {activado: true}));
+    if (!x.ok) { msg("No se encendió: " + x.error); return; }
+    D.real.activado = true; if (D.real.parado) await api("/api/reanudar");
+    soltarAnexo(); msg("Dinero real ENCENDIDO."); tick(); } catch (e) { msg("No pude hablar con el bot."); } };
+q("mmOff").onclick = async () => {
+  try { const x = await api("/api/ajustes", realBody(D.real, {activado: false}));
+    if (!x.ok) { msg("No se apagó: " + x.error); return; }
+    D.real.activado = false; soltarAnexo(); msg("Dinero real APAGADO: no habrá compras reales. Si hay una posición real abierta, véndela con ⚡ Vender ya."); tick(); } catch (e) { msg("No pude hablar con el bot."); } };
+
+/* ---------- gráficas ---------- */
+function drawTrend(svg, m) {
+  if (!svg) return; const W = svg.clientWidth, Hh = svg.clientHeight; if (!W || !Hh) return;
+  const now = Date.now(), cl = m ? now + m.seg_restantes * 1000 : now;
+  const pts = H.filter(p => p[0] >= now - 5 * 60e3 && p[1]), t0 = pts.length ? Math.max(now - 5 * 60e3, pts[0][0] - 30e3) : now - 60e3; if (pts.length < 2) { svg.innerHTML = `<text x="${W/2}" y="${Hh/2}" text-anchor="middle" font-size="11" fill="#9aa6c9">Juntando precios…</text>`; return; }
+  const ys = pts.map(p => p[1]).concat(m && m.strike ? [m.strike] : []);
+  let lo = Math.min(...ys), hi = Math.max(...ys); const pd = (hi - lo) * .1 || 5; lo -= pd; hi += pd;
+  const L = W < 520 ? 6 : 52, R = 8, T = 6, B = 16, X = t => L + (t - t0) / ((cl - t0) || 1) * (W - L - R), Y = y => T + (hi - y) / (hi - lo) * (Hh - T - B);
+  let g = "";
+  if (W >= 520) for (let i = 0; i <= 2; i++) { const y = lo + (hi - lo) * i / 2; g += `<line x1="${L}" x2="${W-R}" y1="${Y(y)}" y2="${Y(y)}" stroke="#fff" opacity=".07"/><text x="${L-6}" y="${Y(y)+4}" text-anchor="end" font-size="11" fill="#9aa6c9">${fP(y)}</text>`; }
+  if (m && m.strike) g += `<line x1="${L}" x2="${W-R}" y1="${Y(m.strike)}" y2="${Y(m.strike)}" stroke="#e0566b" stroke-width="2" stroke-dasharray="6 4"/><text x="${W-R-4}" y="${Y(m.strike)-6}" text-anchor="end" font-size="12" fill="#e0566b">Objetivo ${fP(m.strike)}</text>`;
+  const a = pts.filter(p => p[0] >= now - 180e3);
+  if (a.length >= 2) { const n = a.length, mx = a.reduce((s, p) => s + p[0], 0) / n, my = a.reduce((s, p) => s + p[1], 0) / n; let nu = 0, de = 0; a.forEach(p => { nu += (p[0]-mx)*(p[1]-my); de += (p[0]-mx)**2; }); const sl = de ? nu / de : 0, b0 = my - sl * mx;
+    g += `<line x1="${X(a[0][0])}" y1="${Y(b0+sl*a[0][0])}" x2="${X(now)}" y2="${Y(b0+sl*now)}" stroke="#f0b44c" stroke-width="3"/>`; }
+  g += `<polyline fill="none" stroke="#8fb0ff" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" ")}"/>`;
+  const lp = pts[pts.length - 1]; g += `<circle cx="${X(lp[0])}" cy="${Y(lp[1])}" r="5" fill="${m && m.strike && lp[1] < m.strike ? "#e0566b" : "#36c77a"}"/>`;
+  [[t0, "start"], [now, "middle"], [cl, "end"]].filter(([t]) => t === t0 || t === cl || (X(t) - X(t0) > 70 && X(cl) - X(t) > 70)).forEach(([t, an]) => { g += `<text x="${X(t)}" y="${Hh-3}" font-size="10" text-anchor="${an}" fill="#9aa6c9">${hm(t)}</text>`; });
+  svg.innerHTML = g;
+}
+function drawK(svg, m) {
+  if (!svg) return; const W = svg.clientWidth, Hh = svg.clientHeight; if (!W || !Hh) return;
+  const now = Date.now(), cl = m ? now + m.seg_restantes * 1000 : now, k = H.filter(p => p[0] >= now - 5 * 60e3 && p[2] != null && (!m || p[4] === m.ticker)), t0 = k.length ? Math.max(now - 5 * 60e3, k[0][0] - 30e3) : now - 60e3;
+  const L = W < 520 ? 6 : 52, R = 8, X = t => L + (t - t0) / ((cl - t0) || 1) * (W - L - R), Y = y => 4 + (1 - y) * (Hh - 8);
+  let g = `<line x1="${L}" x2="${W-R}" y1="${Y(.5)}" y2="${Y(.5)}" stroke="#fff" opacity=".2" stroke-dasharray="3 4"/>`;
+  if (W >= 520) g += `<text x="${L-6}" y="${Y(.5)+4}" text-anchor="end" font-size="11" fill="#9aa6c9">50%</text>`;
+  if (k.length >= 2) { g += `<polyline fill="none" stroke="${k[k.length-1][2] >= .5 ? "#36c77a" : "#e0566b"}" stroke-width="2.5" points="${k.map(p => X(p[0]).toFixed(1) + "," + Y(p[2]).toFixed(1)).join(" ")}"/>`;
+    const km = k.filter(p => p[3] != null); if (km.length >= 2) g += `<polyline fill="none" stroke="#ffffff" opacity=".45" stroke-width="1.5" stroke-dasharray="3 3" points="${km.map(p => X(p[0]).toFixed(1) + "," + Y(p[3]).toFixed(1)).join(" ")}"/>`; }
+  else g += `<text x="${(L+W)/2}" y="${Hh/2}" text-anchor="middle" font-size="11" fill="#9aa6c9">Se dibuja en unos segundos</text>`;
+  svg.innerHTML = g;
+}
+
+/* ---------- tarjeta del bot ---------- */
+function posHTML(p, real) {
+  const pl = real ? p.pnl_abierto : (p.bid != null ? p.contratos * (p.bid - p.entrada) / 100 : null), pct = p.bid != null ? (p.bid - p.entrada) / p.entrada * 100 : null;
+  const x = v => Math.max(0, Math.min(100, v)), left = Math.max(0, (Date.parse(p.cierre_mercado) - Date.now()) / 1000 | 0);
+  return `<div class="pos">${real ? '<span class="tag real" style="justify-self:start">DINERO REAL</span>' : '<span class="tag gr" style="justify-self:start">PAPEL</span>'}
+   <div class="pnl num ${pl == null ? "" : pl >= 0 ? "g" : "r"}">${pl == null ? "—" : sg(pl)} <span style="font-size:15px">${pct == null ? "" : (pct >= 0 ? "+" : "") + pct.toFixed(1) + "%"}</span></div>
+   <div class="rng" style="background:linear-gradient(90deg,var(--dn) 0 ${x(p.entrada)}%,var(--up) 0)"><b style="left:calc(${x(p.bid ?? p.entrada)}% - 2px)"></b></div>
+   <div class="mut" style="display:flex;justify-content:space-between;font-size:12px"><span>0¢</span><span>Entrada ${ct(p.entrada)}</span><span>100¢</span></div>
+   <div class="row"><span>Lado</span><b>${lbl(p.lado)} ×${p.contratos}</b></div><div class="row"><span>Venta ahora</span><b class="num">${ct(p.bid)}</b></div>
+   <div class="row"><span>Salida</span><b>cuando BTC se voltea${p.stop ? " · stop " + ct(p.stop) : ""}</b></div><div class="row"><span>Cierra en</span><b class="num">${p.esperando_resultado ? "esperando resultado" : (left / 60 | 0) + ":" + String(left % 60).padStart(2, "0")}</b></div></div>`;
+}
+function badge(d, s, m, rp, pp) {
+  const P = rp || pp;
+  if (P) return {c: "act hold", h: `<b>MANTÉN ${lbl(P.lado)}</b><span>${rp ? "Dinero real" : "Papel"} · compró a ${ct(P.entrada)} · ahora ${ct(P.bid)}</span><span>Vende solo cuando BTC se voltee</span>`};
+  if (!s || !s.activa) return {c: "act off", h: `<b>APAGADO</b><span>Enciende el bot abajo</span>`};
+  if (!m) return {c: "act", h: `<b>SIN VENTANA</b><span>Esperando la siguiente</span>`};
+  const mid = m.yes_bid != null && m.yes_ask != null ? (m.yes_bid + m.yes_ask) / 200 : null, pm = m.prob_modelo;
+  const lean = pm == null ? null : pm >= .5 ? "yes" : "no";
+  return {c: "act", h: `<b>VIGILANDO</b><span>E11 compra cuando BTC se mueve y Kalshi aún no lo refleja</span>${pm != null && mid != null ? `<em>Modelo SÍ ${Math.round(pm*100)}% · Kalshi SÍ ${Math.round(mid*100)}% · se inclina a ${lbl(lean)}</em>` : ""}`};
+}
+function dirHTML(m) {
+  const a = H.filter(p => p[0] >= Date.now() - 180e3 && p[1]); if (a.length < 2 || !m) return {c: "dir", h: "—"};
+  const per = (a[a.length-1][1] - a[0][1]) / ((a[a.length-1][0] - a[0][0]) / 60e3 || 1), df = m.strike ? a[a.length-1][1] - m.strike : null;
+  const side = Math.abs(per) < 3 ? null : per > 0 ? "yes" : "no";
+  return {c: "dir" + (!side ? "" : side === "yes" ? " g" : " r"), h: (!side ? "→ LATERAL" : side === "yes" ? "▲ SUBIENDO" : "▼ BAJANDO") + `<small class="mut">${per >= 0 ? "+" : "−"}$${fP(Math.abs(per))}/min${df != null ? ` · BTC $${fP(Math.abs(df))} ${df >= 0 ? "sobre" : "bajo"} el objetivo` : ""}</small>`};
+}
+function renderBot(d) {
+  const s = e11(d), m = mercado(d), r = d.real || {}, hoy = diaET();
+  const rp = (r.abiertas || []).find(p => p.estrategia === SID), pp = (d.abiertas || []).find(p => p.estrategia === SID);
+  const pc = (d.cerradas || []).filter(t => t.estrategia === SID && (t.dia || diaET(t.cerrada)) === hoy), rc = (r.cerradas || []).filter(t => t.estrategia === SID && diaET(t.cerrada) === hoy);
+  const sum = a => a.reduce((x, t) => x + (t.pnl || 0), 0), on = !!(s && s.activa), A = badge(d, s, m, rp, pp), Dd = dirHTML(m);
+  const realOn = r.activado && !r.parado && (r.estrategias || []).includes(SID);
+  const left = m ? Math.max(0, m.seg_restantes | 0) : null, mid = m && m.yes_bid != null && m.yes_ask != null ? Math.round((m.yes_bid + m.yes_ask) / 2) : null;
+  q("mmGrid").innerHTML = `<article class="card bot" aria-label="Bot Bitcoin E11">
+   <div class="bh"><h2>Bitcoin<small>KXBTC15M · ${E(s ? s.nombre : "E11")}</small></h2><span class="st${on ? " on" : ""}"><i></i>${on ? "Operando" : "Apagado"}</span></div>
+   <div class="bl"><div class="${A.c}">${A.h}</div>
+    <div><p class="cap" style="margin:0 0 4px">DIRECCIÓN EN VIVO</p><div class="${Dd.c}">${Dd.h}</div>
+     <div class="fig2"><svg id="mmT"></svg></div>
+     <div class="leg"><span><i style="background:#8fb0ff"></i>BTC</span><span><i style="background:#e0566b"></i>Objetivo</span><span><i style="background:#f0b44c"></i>Tendencia 3 min</span><span><i style="background:#ffffff80"></i>Modelo</span></div>
+     <p class="cap" style="margin:6px 0 0">KALSHI SUBE %</p><div class="fig3"><svg id="mmK"></svg></div></div></div>
+   <div class="kv"><span>Cierra en <b class="num">${left == null ? "--:--" : (left/60|0) + ":" + String(left%60).padStart(2,"0")}</b></span><span>BTC <b class="num">${d.btc ? "$" + fP(d.btc) : "—"}</b></span><span>Objetivo <b class="num">${m && m.strike ? "$" + fP(m.strike) : "—"}</b></span><span>Kalshi sube <b class="num">${mid != null ? mid + "%" : "—"}</b></span><span>Hoy papel <b class="num ${sum(pc) > 0 ? "g" : sum(pc) < 0 ? "r" : ""}">${usd(sum(pc))}</b> (${pc.length} ops)</span><span>Hoy real <b class="num ${sum(rc) > 0 ? "g" : sum(rc) < 0 ? "r" : ""}">${usd(sum(rc))}</b> (${rc.length} ops)</span></div>
+   ${rp ? posHTML(rp, true) : pp ? posHTML(pp, false) : ""}
+   <div class="live2"><span class="mut">Monto real <b style="color:var(--tx)">$${E(r.monto_por_operacion)}</b> por operación</span><span>${realOn ? '<span class="tag real">COMPRA CON DINERO REAL</span>' : r.activado && !(r.estrategias || []).includes(SID) ? '<span class="err">E11 no está elegida para dinero real (⚙ Límites)</span>' : '<span class="mut">Dinero real apagado: opera solo en papel</span>'}</span></div>
+   <div class="bc"><button class="sw${on ? " on" : ""}" id="mmPow" aria-pressed="${on}"><i></i>Bitcoin E11 ${on ? "ENCENDIDO" : "APAGADO"}</button>
+    ${rp ? `<button class="b b3" id="mmSell">⚡ Vender ya · ~${ct(rp.bid)}</button>` : ""}<button class="b b2" id="mmOpen">Ver banco de pruebas ↓</button></div>
+  </article>`;
+  drawTrend(q("mmT"), m); drawK(q("mmK"), m);
+  q("mmPow").onclick = async () => { if (!s) return;
+    try { const x = await api("/api/ajustes", {estrategias: [{id: SID, activa: !on, monto: s.monto, meta_pct: s.meta_pct ?? "", stop_pct: s.stop_pct ?? "", max_por_dia: s.max_por_dia ?? ""}]});
+      if (!x.ok) { msg("No se cambió: " + x.error); return; } soltarAnexo();
+      msg(!on ? "Bitcoin E11 encendido." : rp ? "Bitcoin E11 apagado para entradas nuevas. La posición REAL abierta sigue vigilada; véndela con ⚡ Vender ya si quieres." : "Bitcoin E11 apagado."); tick();
+    } catch (e) { msg("No pude hablar con el bot."); } };
+  if (rp) q("mmSell").onclick = async () => { try { const x = await api("/api/cerrar", {tipo: "real", id: rp.id}); msg(x.ok ? "Venta REAL enviada." : "No se vendió: " + x.error); tick(); } catch (e) { msg("No pude hablar con el bot."); } };
+  q("mmOpen").onclick = () => { const a = q("anexo"); if (a) { a.open = true; a.scrollIntoView({behavior: "smooth"}); } };
+}
+function renderStats(d) {
+  const hoy = diaET(), r = d.real || {};
+  const T = (d.cerradas || []).filter(t => t.estrategia === SID && (t.dia || diaET(t.cerrada)) === hoy).map(t => ({...t, tipo: "Papel"}))
+    .concat((r.cerradas || []).filter(t => t.estrategia === SID && diaET(t.cerrada) === hoy).map(t => ({...t, tipo: "REAL"})))
+    .sort((a, b) => Date.parse(b.cerrada) - Date.parse(a.cerrada));
+  const n = T.length, W = T.filter(t => t.pnl > 0), Lo = T.filter(t => t.pnl <= 0), su = a => a.reduce((x, t) => x + t.pnl, 0);
+  let eq = 0, pk = 0, dd = 0; T.slice().reverse().forEach(t => { eq += t.pnl; pk = Math.max(pk, eq); dd = Math.min(dd, eq - pk); });
+  q("mmStats").innerHTML = !n ? '<p class="mut" style="margin:0">Sin operaciones de E11 hoy.</p>' : [
+    ["P&L neto", `<b class="${su(T) >= 0 ? "g" : "r"}">${usd(su(T))}</b>`, `${n} operaciones`],
+    ["% de aciertos", `<b>${Math.round(W.length / n * 100)}%</b>`, `${W.length} ganadas · ${Lo.length} perdidas`],
+    ["Ganancia media", `<b class="g">${W.length ? usd(su(W) / W.length) : "—"}</b>`, `Pérdida media ${Lo.length ? usd(su(Lo) / Lo.length) : "—"}`],
+    ["Factor de ganancia", `<b>${su(Lo) < 0 ? (su(W) / -su(Lo)).toFixed(2) : "—"}</b>`, "ganado ÷ perdido (más de 1 = rentable)"],
+    ["Peor caída", `<b class="r">${usd(dd)}</b>`, "del punto más alto al más bajo"],
+    ["Solo real", `<b class="${su(T.filter(t => t.tipo === "REAL")) >= 0 ? "g" : "r"}">${usd(su(T.filter(t => t.tipo === "REAL")))}</b>`, `${T.filter(t => t.tipo === "REAL").length} operaciones con dinero`]
+  ].map(t => `<div class="tl"><span>${t[0]}</span>${t[1]}<small>${t[2]}</small></div>`).join("");
+  q("mmLog").innerHTML = T.slice(0, 100).map(t => `<tr><td>${hm(t.cerrada)}</td><td>${t.tipo === "REAL" ? '<span class="tag real">REAL</span>' : "Papel"}</td><td>${lbl(t.lado)} ×${t.contratos}</td><td class="n num">${ct(t.entrada)}</td><td class="n num">${ct(t.salida)}</td><td>${E(t.motivo)}</td><td class="n num ${t.pnl >= 0 ? "g" : "r"}">${sg(t.pnl)}</td></tr>`).join("");
+  q("mmEmpty").hidden = !!n;
+}
+function renderHead(d) {
+  const age = d.ultimo_ok ? (Date.now() - Date.parse(d.ultimo_ok)) / 1000 : 999, r = d.real || {};
+  q("mmConn").textContent = age < 5 ? "Kalshi en vivo" : "sin datos de Kalshi"; q("mmConn").className = "tag " + (age < 5 ? "ok" : "");
+  const on = r.activado && !r.parado;
+  q("mmReal").textContent = "DINERO REAL: " + (on ? "ENCENDIDO" : r.activado && r.parado ? "PARADO" : "APAGADO"); q("mmReal").className = "tag" + (on ? " real" : "");
+  q("mmOn").disabled = !!on; q("mmOff").disabled = !r.activado;
+}
+async function tick() {
+  if (BUSY) return; BUSY = true;
+  try { const d = await (await fetch("/api/estado", {cache: "no-store"})).json(); D = d;
+    const m = mercado(d);
+    H.push([Date.now(), d.btc, m && m.yes_bid != null && m.yes_ask != null ? (m.yes_bid + m.yes_ask) / 200 : null, m ? m.prob_modelo : null, m ? m.ticker : null]);
+    while (H.length && H[0][0] < Date.now() - 20 * 60e3) H.shift();
+    renderHead(d); renderAcc(d); renderBot(d); renderStats(d);
+  } catch (e) { q("mmConn").textContent = "sin conexión con el bot"; q("mmConn").className = "tag"; }
+  finally { BUSY = false; }
+}
+const ax = q("anexo"); if (ax) { try { ax.open = localStorage.getItem("anexoAbierto") === "1"; } catch (e) {} ax.addEventListener("toggle", () => { try { localStorage.setItem("anexoAbierto", ax.open ? "1" : "0"); } catch (e) {} }); }
+tick(); setInterval(tick, 1000);
+})();
 </script>
 </body>
 </html>
