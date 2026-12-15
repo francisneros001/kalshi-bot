@@ -1,8 +1,8 @@
 {
-  "version": "1.4.8",
-  "nota": "Dinero real: E10 por defecto (stop -30c y stop que sube desde +20c cada 5c, ahora tambien en las operaciones reales).",
+  "version": "1.4.9",
+  "nota": "Dinero real: E11 (Adelanto) por defecto; en real ahora tambien vende cuando BTC se voltea.",
   "archivos": {
-    "bot.py": "b0e5e7045eb45c3eb1a648dc2d8e8c9f28e4f69144a170763c598dd2c57abff5",
+    "bot.py": "dd6a4a539a6c44c97b21ef3b7470c2e21ef96fc0cd5ac1cb9d5cd80ba71d5268",
     "real.py": "66efe3d2e58b3d5d7b841c3968ae59695605b1edda7417d61fcfcd79c62b4d7f"
   }
 }
