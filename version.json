@@ -1,9 +1,9 @@
 {
-  "version": "1.7.0",
-  "nota": "Mercados en prueba: Bitcoin, Oro, Plata, S&P 500, ETH, SOL, XRP y los que agregues; encender/apagar uno, varios o todos desde el panel.",
+  "version": "1.8.0",
+  "nota": "Prueba realista de E11: cada operación se mide con el libro de órdenes real de Kalshi a $10, $25, $50 y $100, con la orden al instante, 1 s y 2 s tarde (comisiones incluidas).",
   "archivos": {
-    "bot.py": "a49f985abc840b4789bf0dddc4010f783b7a6f8196504d9d26b407abd732f569",
+    "bot.py": "811a291a5204647932ee2a762343ecc89071491de5b908630397255f1983fadb",
     "real.py": "baf260c74c234d0e8309dc8b0abfc7fb6a65976c2b1d2fa3bc806842be8cae7b",
-    "panel.html": "7170fa1a5ae331d2d6d16d76eada330b1181c65ae8bf05a82649f578d4723d9d"
+    "panel.html": "468510a257760b185ccaa7693a16a1b3d7b41960a13fbc56dac01adf13c2ba72"
   }
 }
