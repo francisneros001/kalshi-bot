@@ -437,6 +437,7 @@ def norm_cdf(x):
 class PaperBot:
     def __init__(self):
         asegurar_estrategias()
+        migrar_modelo_real()
         self.cfg = load_cfg()
         self.btc = None
         self.btc_hist = deque()          # (epoch, precio) ultimos 15 min
@@ -828,7 +829,7 @@ class PaperBot:
         self.traded.add((s["id"], tk))
         if s.get("tipo") == "adelanto":
             self._realista_inicio(pid, tk, side, ask)
-        if self.real.activado and mk.get("real"):
+        if self.real.activado and mk.get("real") and mk.get("modelo_real") == s["id"]:
             self._pending_real.append((s, tk, side, ask, close))
         log(f"ABRE #{pid} {s['id']} {tk} {side.upper()} {qty} @ {ask:.0f}c meta {target and round(target)} stop {stop and round(stop)}")
         self._save_state()
@@ -1104,7 +1105,8 @@ class PaperBot:
             mid = mk["id"]
             hoy = [c for c in self.closed if c.get("mercado", "btc") == mid and c["dia"] == d]
             out.append({"id": mid, "nombre": mk.get("nombre", mid), "serie": mk.get("serie"), "spot": mk.get("spot"),
-                        "activo": bool(mk.get("activo")), "real": bool(mk.get("real")), "precio": self.spot.get(mid),
+                        "activo": bool(mk.get("activo")), "real": bool(mk.get("real")), "modelo_real": mk.get("modelo_real"),
+                        "precio": self.spot.get(mid),
                         "ventanas": sum(1 for v in self.markets.values() if v.get("mercado") == mid),
                         "abiertas": sum(1 for p in self.positions.values() if p.get("mercado", "btc") == mid),
                         "hoy_operaciones": len(hoy), "hoy_pnl": round(sum(c["pnl"] for c in hoy), 2),
@@ -1238,6 +1240,35 @@ def aplicar_a_abiertas(s):
     return n
 
 
+def sincronizar_real(cfg):
+    """Dinero real por mercado: cada mercado elige su modelo (o ninguno). La lista global sale de ahi."""
+    ms = cfg.get("mercados") or []
+    ids = {s["id"] for s in cfg.get("estrategias", [])}
+    for mk in ms:
+        if mk.get("modelo_real") not in ids:
+            mk["modelo_real"] = None
+        mk["real"] = bool(mk.get("modelo_real"))
+    rc = cfg.setdefault("real", {})
+    rc["estrategias"] = list(dict.fromkeys(mk["modelo_real"] for mk in ms if mk.get("modelo_real")))
+
+
+def migrar_modelo_real():
+    try:
+        cfg = load_cfg()
+        hechos = cfg.setdefault("cambios_aplicados", [])
+        if "modelo_por_mercado" in hechos or not cfg.get("mercados"):
+            return
+        prev = (cfg.get("real") or {}).get("estrategias") or []
+        for mk in cfg["mercados"]:
+            mk["modelo_real"] = prev[0] if (mk["id"] == "btc" and prev) else None
+        sincronizar_real(cfg)
+        hechos.append("modelo_por_mercado")
+        guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
+        log("Dinero real: ahora cada mercado elige su propio modelo")
+    except Exception as e:
+        log(f"No pude migrar el modelo por mercado ({e})")
+
+
 def guardar_ajustes(body):
     """Guarda en config.json lo que se cambia desde el panel."""
     with SAVE_LOCK:
@@ -1291,7 +1322,7 @@ def guardar_ajustes(body):
             rb = body.get("real")
             if isinstance(rb, dict):
                 rc = cfg.setdefault("real", {})
-                rc["estrategias"] = [x for x in rb.get("estrategias", []) if x in by_id]
+                sincronizar_real(cfg)   # el modelo de dinero real se elige en cada mercado
                 # vacio = deja el valor que ya tenia (asi un campo vacio no impide apagar nada)
                 rc["monto_por_operacion"] = _num(rb.get("monto_por_operacion"), 1, 10000, allow_none=True) or rc.get("monto_por_operacion") or 5
                 # 0 = sin limite (Francisco, 15 dic 2026); vacio = deja el valor que ya tenia
@@ -1366,6 +1397,24 @@ def guardar_mercados(body):
                     mid, k = f"{base}{k}", k + 1
                 ms.append({"id": mid, "nombre": nombre, "serie": serie, "spot": spot, "activo": False, "real": False})
                 msg = f"{nombre} agregado (apagado)"
+            elif acc == "modelo_real":
+                mid = str(body.get("id") or "")
+                mk = next((x for x in ms if x["id"] == mid), None)
+                if not mk:
+                    raise ValueError("ese mercado no existe")
+                mod = str(body.get("modelo") or "") or None
+                est = {s["id"]: s for s in cfg.get("estrategias", [])}
+                if mod and mod not in est:
+                    raise ValueError("ese modelo no existe")
+                if BOT and any(p.get("ticker", "").split("-")[0] == mk["serie"] for p in BOT.real.positions.values()):
+                    raise ValueError(f"{mk['nombre']} tiene una operacion REAL abierta; espera a que cierre para cambiar el modelo")
+                mk["modelo_real"] = mod
+                if mod:
+                    est[mod]["activa"] = True     # el modelo tiene que estar corriendo para dar senales
+                sincronizar_real(cfg)
+                BOT.real.update_cfg(cfg)
+                nm = est[mod].get("nombre", mod).split(" \u00b7 ")[0] if mod else "ninguno"
+                msg = f"{mk['nombre']}: dinero real con {nm}" if mod else f"{mk['nombre']}: sin dinero real"
             elif acc == "quitar":
                 if "btc" in ids:
                     raise ValueError("Bitcoin no se puede quitar")
