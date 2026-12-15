@@ -551,8 +551,11 @@ class PaperBot:
             if not s.get("activa", True):
                 continue
             sid = s["id"]
-            if (sid, tk) in self.traded:
+            # puede volver a entrar en la misma ventana, pero solo una operacion activa por modelo a la vez
+            if any(x["estrategia"] == sid for x in self.positions.values()):
                 continue
+            if time.time() - getattr(self, "_ultimo_cierre", {}).get(sid, 0) < 15:
+                continue                     # pausa de 15 s despues de cerrar, para no comprar y vender en el mismo segundo
             if not (s.get("seg_min", 0) <= secs_left <= s.get("seg_max", 900)):
                 continue
             lim = s.get("max_por_dia")
@@ -691,6 +694,10 @@ class PaperBot:
                 self._close(pid, px, f"resultado {'SI' if res == 'yes' else 'NO'}", 0.0)
 
     def _close(self, pid, px, motivo, fee_out):
+        if pid in self.positions:
+            if not hasattr(self, "_ultimo_cierre"):
+                self._ultimo_cierre = {}
+            self._ultimo_cierre[self.positions[pid]["estrategia"]] = time.time()
         pos = self.positions.pop(pid)
         qty = pos["contratos"]
         pnl = qty * (px - pos["entrada"]) / 100.0 - pos["comision_entrada"] - fee_out

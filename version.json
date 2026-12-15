@@ -1,8 +1,8 @@
 {
-  "version": "1.4.6",
-  "nota": "Panel: todo cabe en la pantalla (sin barra horizontal); las descripciones de las estrategias se acomodan en varias lineas.",
+  "version": "1.4.7",
+  "nota": "Puede volver a entrar en la misma ventana de 15 min si hay otra senal, pero solo una operacion activa por modelo a la vez (papel y dinero real). Pausa de 15 s despues de cada cierre.",
   "archivos": {
-    "bot.py": "2849b5fe2ae0d7d91aa301d83e4b4b4295c58607c9c0246926fd04c4247a2574",
-    "panel.html": "fa3334859184c47d6f2d8dc886bb1932e79eb62283e6ec0ebc6642fd01c5a8e7"
+    "bot.py": "e9d7f58936c71905bf87cd42d6e5537021e60b9c4859d794e0df0edc4aaccf0b",
+    "real.py": "1072f37f05ef292780f40271224472e74656184238e511c92bc0d1becd713b12"
   }
 }
