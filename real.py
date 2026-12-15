@@ -180,11 +180,13 @@ class RealTrader:
             return False, "estrategia no elegida para dinero real"
         d = self.today_et()
         n = len(self._today_closed()) + sum(1 for p in self.positions.values() if p["dia"] == d)
-        if n >= self.cfg.get("max_operaciones_dia", 6):
+        lim = self.cfg.get("max_operaciones_dia", 6)
+        if lim and n >= lim:  # 0 = sin limite
             return False, "llego al maximo de operaciones del dia"
         pnl = sum(c["pnl"] for c in self._today_closed())
         riesgo_abierto = sum(p["costo"] for p in self.positions.values())
-        if pnl - riesgo_abierto <= -abs(self.cfg.get("perdida_max_dia", 20)):
+        perd = self.cfg.get("perdida_max_dia", 20)
+        if perd and pnl - riesgo_abierto <= -abs(perd):  # 0 = sin limite
             return False, "llego a la perdida maxima del dia"
         return True, ""
 
