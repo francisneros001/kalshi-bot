@@ -1,8 +1,8 @@
 {
-  "version": "1.8.2",
-  "nota": "Solo resultados reales: las operaciones en papel hechas con precios atrasados (antes del 15 dic 4:08 p.m.) se archivan y ya no se muestran.",
+  "version": "1.8.3",
+  "nota": "Agrega /api/archivo para analizar las operaciones viejas con precios reales.",
   "archivos": {
-    "bot.py": "ea28596ae7be0f785e4e696288d2ddc996568e40a4c46c33749f8ed2376c2724",
+    "bot.py": "3d913dcd98c65500d8c1321f66b535b723317091c88dc7c09966e346a96f6059",
     "real.py": "baf260c74c234d0e8309dc8b0abfc7fb6a65976c2b1d2fa3bc806842be8cae7b",
     "panel.html": "468510a257760b185ccaa7693a16a1b3d7b41960a13fbc56dac01adf13c2ba72"
   }
