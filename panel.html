@@ -161,7 +161,7 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
   <p class="mut" style="font-size:12px;margin:0">Cada mercado encendido prueba en papel las estrategias encendidas del banco de pruebas (anexo de abajo). Donde no hay precio cada segundo (Plata, S&amp;P 500) solo corren E2 y E4, que miran solo a Kalshi: enciéndelas en el anexo para probarlos. El dinero real solo opera Bitcoin.</p>
  </section>
  <div class="grid" id="mmGrid"></div>
- <div class="card" style="margin-top:14px"><p class="cap">ESTADÍSTICAS DE HOY · <span class="sidn">modelo de Bitcoin</span> (papel y real)</p><div class="sts" id="mmStats"></div></div>
+ <div class="card" style="margin-top:14px"><p class="cap" style="display:flex;justify-content:space-between;align-items:center;gap:8px">ESTADÍSTICAS DE HOY · <span class="sidn">modelo de Bitcoin</span> (papel y real)<button class="ib" onclick="resetCuentas('todo')">↺ Empezar de cero</button></p><div class="sts" id="mmStats"></div></div>
  <div class="card" style="margin-top:14px"><p class="cap">HISTORIAL DE HOY · <span class="sidn">modelo de Bitcoin</span> (últimas operaciones)</p><div class="scroll"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Lado</th><th class="n">Entrada</th><th class="n">Salida</th><th>Motivo</th><th class="n">P&amp;L</th></tr></thead><tbody id="mmLog"></tbody></table></div><p class="mut" id="mmEmpty" style="margin:8px 0 0">Aún no hay operaciones de E11 hoy.</p></div>
  <div class="dlg" id="mmDlg" hidden><div class="card" role="alertdialog" aria-labelledby="mmDT"><p class="cap" style="margin:0" id="mmDT">ENCENDER DINERO REAL</p><p style="margin:0" id="mmDTx"></p><div class="ctl"><button class="b b1" id="mmYes">Sí, encender</button><button class="b b2" id="mmNo">Cancelar</button></div></div></div>
 </div>
@@ -178,7 +178,7 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
 </header>
 <main>
   <section>
-    <h2>Cuenta y sesión · en vivo</h2>
+    <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px">Cuenta y sesión · en vivo <button class="sm" onclick="resetCuentas('todo')">↺ Reiniciar todas las cuentas</button></h2>
     <div class="tiles" id="cuenta"></div>
     <p class="note" id="sesnote"></p>
   </section>
@@ -363,7 +363,7 @@ async function refresh() {
   $("upd").textContent = "actualizado " + hora(d.ahora);
 
   // estadisticas
-  let h = `<tr><th>Estrategia</th><th>Hoy: op.</th><th>Aciertos</th><th>P&L hoy</th><th>Total: op.</th><th>Aciertos</th><th>Gan. media</th><th>Pérd. media</th><th>P&L total</th><th>Días +</th></tr>`;
+  let h = `<tr><th>Estrategia</th><th>Hoy: op.</th><th>Aciertos</th><th>P&L hoy</th><th>Total: op.</th><th>Aciertos</th><th>Gan. media</th><th>Pérd. media</th><th>P&L total</th><th>Días +</th><th></th></tr>`;
   for (const s of d.estadisticas) {
     const a = s.hoy, b = s.total;
     h += `<tr><td><b>${esc(s.nombre)}</b>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}<div class="note">${esc(s.estado || "")}</div></td>
@@ -371,7 +371,7 @@ async function refresh() {
       <td>${b.operaciones}</td><td>${b.aciertos_pct ?? "—"}${b.aciertos_pct != null ? "%" : ""}</td>
       <td class="pos">${b.ganancia_media != null ? money(b.ganancia_media) : "—"}</td>
       <td class="neg">${b.perdida_media != null ? money(b.perdida_media) : "—"}</td>
-      <td class="${cls(b.pnl)}"><b>${money(b.pnl)}</b></td><td>${s.dias_positivos}</td></tr>`;
+      <td class="${cls(b.pnl)}"><b>${money(b.pnl)}</b></td><td>${s.dias_positivos}</td><td><button class="sm" onclick="resetCuentas('estrategia', '${esc(s.id)}')">↺ Reiniciar</button></td></tr>`;
   }
   $("stats").innerHTML = h;
 
@@ -528,6 +528,18 @@ async function guardar(auto) {
     for (const id of ["ajmsg", "ajmsg2"]) { $(id).textContent = t; $(id).className = "note " + (r.ok ? "pos" : "neg"); }
     if (r.ok) { ajListo = false; $("r-pem").value = ""; }
   } catch (e) { $("ajmsg").textContent = "No pude hablar con el bot."; }
+}
+async function resetCuentas(alcance, id) {
+  const txt = alcance === "todo"
+    ? "¿Empezar de cero TODAS las cuentas en papel? (resultados de todas las estrategias, historial de hoy, cuenta y sesión en vivo y prueba realista)\n\nNo se borra nada: lo de antes queda archivado en tu PC. Las operaciones abiertas siguen y contarán al cerrar. El dinero real no se toca."
+    : "¿Empezar de cero los resultados de " + ((AJ[id] && AJ[id].nombre) || id) + "?\n\nLo de antes queda archivado en tu PC.";
+  if (!confirm(txt)) return;
+  try {
+    const r = await (await fetch("/api/reset", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({alcance, id})})).json();
+    const m = r.ok ? `Listo: cuentas en cero (${r.archivadas} operaciones archivadas).` : "No se pudo: " + r.error;
+    const box = document.getElementById("mmMsg"); if (box) box.textContent = m; else alert(m);
+    if (!r.ok) alert(m);
+  } catch (e) { alert("No pude hablar con el bot."); }
 }
 async function buscarAct() {
   $("updestado").textContent = "buscando…";
