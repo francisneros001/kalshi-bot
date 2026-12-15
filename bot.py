@@ -557,6 +557,21 @@ class PaperBot:
                         self.errors.append(f"{dt.datetime.now():%H:%M:%S} Kalshi: {e}")
         self.last_ok = now_utc().isoformat()
         now = now_utc()
+        # Precios en vivo del libro de ordenes (15 dic 2026): la lista /markets de Kalshi llega con hasta ~30-60 s
+        # de atraso; el libro es el precio real. Todas las estrategias (papel y real) usan el libro.
+        libros = {}
+        if self.cfg.get("precios_libro", True):
+            tks = [m.get("ticker") for _, ms in res for m in ms
+                   if m.get("ticker") and parse_time(m.get("close_time")) and parse_time(m.get("close_time")) > now]
+            if tks:
+                def _lb(t):
+                    try:
+                        return t, libro(t)
+                    except Exception as e:
+                        self.errors.append(f"{dt.datetime.now():%H:%M:%S} libro {t}: {e}")
+                        return t, None
+                with ThreadPoolExecutor(min(8, len(tks))) as ex:
+                    libros = dict(ex.map(_lb, tks))
         seen = {}
         tick_rows = []
         for mk, m in ((mk, m) for mk, ms in res for m in ms):
@@ -571,6 +586,12 @@ class PaperBot:
             if secs_left <= 0:
                 continue
             q = quotes(m)
+            bk = libros.get(tk)
+            if bk is not None:
+                yb = max((p for p, n in bk["yes"] if n >= 1), default=None)
+                nb = max((p for p, n in bk["no"] if n >= 1), default=None)
+                q = {"yes_bid": yb, "no_bid": nb, "yes_ask": 100.0 - nb if nb is not None else None,
+                     "no_ask": 100.0 - yb if yb is not None else None}
             strike = m.get("floor_strike") or m.get("cap_strike")
             if not strike:
                 if tk not in self.strike_seen and opent and 0 <= (now - opent).total_seconds() <= 10 and px:
