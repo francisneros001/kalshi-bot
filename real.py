@@ -105,8 +105,15 @@ class RealTrader:
         from cryptography.hazmat.primitives.asymmetric import padding
         ts = str(int(time.time() * 1000))
         msg = (ts + method + path.split("?")[0]).encode()
-        sig = self.key.sign(msg, padding.PSS(mgf=padding.MGF1(hashes.SHA256()),
-                                             salt_length=padding.PSS.DIGEST_LENGTH), hashes.SHA256())
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        except ImportError:
+            Ed25519PrivateKey = None
+        if Ed25519PrivateKey is not None and isinstance(self.key, Ed25519PrivateKey):
+            sig = self.key.sign(msg)  # llave Ed25519 de Kalshi: firma directa, sin hash aparte
+        else:
+            sig = self.key.sign(msg, padding.PSS(mgf=padding.MGF1(hashes.SHA256()),
+                                                 salt_length=padding.PSS.DIGEST_LENGTH), hashes.SHA256())
         return {"KALSHI-ACCESS-KEY": self.cfg["llave_id"], "KALSHI-ACCESS-TIMESTAMP": ts,
                 "KALSHI-ACCESS-SIGNATURE": base64.b64encode(sig).decode(),
                 "Content-Type": "application/json", "Accept": "application/json",
