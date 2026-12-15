@@ -238,8 +238,10 @@ class RealTrader:
         if niv:
             pos["niveles"] = sorted(set(niv))
             pos["dist"] = float((tr or {}).get("distancia_c") or 0)   # E1/E3: el stop queda X c bajo el nivel alcanzado
-        if meta_pct:
-            target = min(int(math.ceil(price * (1 + meta_pct / 100.0) - 1e-9)), 99)
+        if meta_pct or estrategia.get("meta_c"):
+            target = min(int(math.ceil(price * (1 + (meta_pct or 0) / 100.0) - 1e-9)), 99)
+            if estrategia.get("meta_c"):
+                target = min(price + int(estrategia["meta_c"]), 99)
             pos["meta"] = target
             sell = {"ticker": ticker, "action": "sell", "side": side, "count": filled, "type": "limit",
                     "client_order_id": str(uuid.uuid4()), f"{side}_price": target}
