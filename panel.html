@@ -126,6 +126,15 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
 #anexo>summary small{display:block;font-size:12px;font-weight:600;color:var(--mut)}
 #anexo header,#anexo main{padding-left:0;padding-right:0}
 #anexo section{background:var(--card);border-color:var(--line);border-radius:12px}
+#mm .mkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
+#mm .mk{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0e1630}
+#mm .mk.on{border-color:#2f7d55}#mm .mk .top{display:flex;align-items:center;gap:8px}#mm .mk .top b{font-size:16px;flex:1 1 auto}
+#mm .mk input[type=checkbox]{width:20px;height:20px;accent-color:#36c77a}
+#mm .mk .x{min-height:28px;min-width:28px;padding:0 6px;font-size:12px}
+#mm .b.sm{min-height:36px;padding:0 12px;font-size:14px}
+#mm .mkf{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:10px;padding:10px;border:1px dashed var(--line);border-radius:10px}
+#mm .mkf label{display:grid;gap:4px;font-size:12px;color:var(--mut)}
+#mm .mkf input{min-height:40px;font-size:15px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#0e1630;color:var(--tx);width:100%}
 [hidden]{display:none!important}
 </style>
 <div id="mm">
@@ -137,6 +146,19 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
  <section class="card acc" aria-label="Cuenta de Kalshi">
   <div class="ah"><p class="cap" style="margin:0">CUENTA DE KALSHI · DINERO REAL</p></div>
   <div id="mmAcc"></div>
+ </section>
+ <section class="card acc" aria-label="Mercados en prueba">
+  <div class="ah"><p class="cap" style="margin:0">MERCADOS EN PRUEBA · PAPEL</p>
+   <div class="ctl"><button class="ib" id="mkAll">☑ Seleccionar todos</button><button class="b b1 sm" id="mkOn">▶ Encender seleccionados</button><button class="b b3 sm" id="mkOff">■ Apagar seleccionados</button><button class="b b2 sm" id="mkAdd">＋ Agregar mercado</button></div></div>
+  <div class="mkgrid" id="mkList"></div>
+  <div class="mkf" id="mkForm" hidden>
+   <label>Nombre<input id="mkN" maxlength="24" placeholder="Nasdaq 100"></label>
+   <label>Serie de Kalshi (15 min)<input id="mkS" maxlength="32" list="mkSeries" placeholder="KXNDQ15M"></label>
+   <label>Precio en Coinbase (opcional)<input id="mkC" maxlength="16" placeholder="vacío = solo E2/E4"></label>
+   <div class="ctl" style="align-items:end"><button class="b b1 sm" id="mkOk">Agregar</button><button class="b b2 sm" id="mkNo">Cancelar</button></div>
+   <datalist id="mkSeries"><option value="KXNDQ15M">Nasdaq 100</option><option value="KXDJIA15M">Dow Jones</option><option value="KXWTI15M">Petróleo WTI</option><option value="KXBRENT15M">Petróleo Brent</option><option value="KXNATGAS15M">Gas natural</option><option value="KXCOPPER15M">Cobre</option><option value="KXPLATINUM15M">Platino</option><option value="KXPALLADIUM15M">Paladio</option><option value="KXDOGE15M">DOGE</option><option value="KXADA15M">Cardano</option><option value="KXBNB15M">BNB</option><option value="KXEURUSD15M">EUR/USD</option><option value="KXUSDJPY15M">USD/JPY</option><option value="KX10YRRATE15M">Bono 10 años</option></datalist>
+  </div>
+  <p class="mut" style="font-size:12px;margin:0">Cada mercado encendido prueba en papel las estrategias encendidas del banco de pruebas (anexo de abajo). Donde no hay precio cada segundo (Plata, S&amp;P 500) solo corren E2 y E4, que miran solo a Kalshi: enciéndelas en el anexo para probarlos. El dinero real solo opera Bitcoin.</p>
  </section>
  <div class="grid" id="mmGrid"></div>
  <div class="card" style="margin-top:14px"><p class="cap">ESTADÍSTICAS DE HOY · E11 (papel y real)</p><div class="sts" id="mmStats"></div></div>
@@ -552,7 +574,7 @@ const H = [];   // [ms, btc, kalshi_mitad_si, prob_modelo, ticker]
 const msg = t => { q("mmMsg").textContent = t; };
 
 function mercado(d) {
-  const ms = (d.mercados || []).filter(m => m.seg_restantes > 0).sort((a, b) => a.seg_restantes - b.seg_restantes);
+  const ms = (d.mercados || []).filter(m => m.seg_restantes > 0 && (m.mercado || "btc") === "btc").sort((a, b) => a.seg_restantes - b.seg_restantes);
   return ms[0] || null;
 }
 function e11(d) { return ((d.ajustes && d.ajustes.estrategias) || []).find(s => s.id === SID) || null; }
@@ -685,7 +707,7 @@ function renderBot(d) {
   const pc = (d.cerradas || []).filter(t => t.estrategia === SID && (t.dia || diaET(t.cerrada)) === hoy), rc = (r.cerradas || []).filter(t => t.estrategia === SID && diaET(t.cerrada) === hoy);
   const sum = a => a.reduce((x, t) => x + (t.pnl || 0), 0), on = !!(s && s.activa), A = badge(d, s, m, rp, pp), Dd = dirHTML(m);
   const ep = ((d.estadisticas || []).find(x => x.id === SID) || {}).hoy || {}, er = ((r.estadisticas || []).find(x => x.id === SID) || {}).hoy || {};
-  const pP = ep.pnl ?? sum(pc), nP = ep.operaciones ?? pc.length, pR = er.pnl ?? sum(rc), nR = er.operaciones ?? rc.length;
+  const mb = (d.lista_mercados || []).find(x => x.id === "btc"), pP = mb ? mb.hoy_pnl : (ep.pnl ?? sum(pc)), nP = mb ? mb.hoy_operaciones : (ep.operaciones ?? pc.length), pR = er.pnl ?? sum(rc), nR = er.operaciones ?? rc.length;
   const realOn = r.activado && !r.parado && (r.estrategias || []).includes(SID);
   const left = m ? Math.max(0, m.seg_restantes | 0) : null, mid = m && m.yes_bid != null && m.yes_ask != null ? Math.round((m.yes_bid + m.yes_ask) / 2) : null;
   q("mmGrid").innerHTML = `<article class="card bot" aria-label="Bot Bitcoin E11">
@@ -744,12 +766,46 @@ async function tick() {
     const m = mercado(d);
     H.push([Date.now(), d.btc, m && m.yes_bid != null && m.yes_ask != null ? (m.yes_bid + m.yes_ask) / 200 : null, m ? m.prob_modelo : null, m ? m.ticker : null]);
     while (H.length && H[0][0] < Date.now() - 20 * 60e3) H.shift();
-    renderHead(d); renderAcc(d); renderBot(d); renderStats(d);
+    renderHead(d); renderAcc(d); renderBot(d); renderStats(d); if (window.renderMk) window.renderMk(d);
   } catch (e) { q("mmConn").textContent = "sin conexión con el bot"; q("mmConn").className = "tag"; }
   finally { BUSY = false; }
 }
 const ax = q("anexo"); if (ax) { try { ax.open = localStorage.getItem("anexoAbierto") === "1"; } catch (e) {} ax.addEventListener("toggle", () => { try { localStorage.setItem("anexoAbierto", ax.open ? "1" : "0"); } catch (e) {} }); }
 tick(); setInterval(tick, 1000);
+})();
+</script>
+<script>
+/* Mercados en prueba: encender/apagar uno, varios o todos */
+(() => {
+const q = id => document.getElementById(id);
+const E = s => String(s ?? "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const usd = x => (x < 0 ? "−$" : "$") + Math.abs(x || 0).toFixed(2);
+const fp = x => x == null ? "—" : "$" + x.toLocaleString("en-US", {maximumFractionDigits: x < 10 ? 4 : 2});
+const SEL = new Set(); let L = [];
+const msg = t => { const m = q("mmMsg"); if (m) m.textContent = t; };
+async function api(body) { const r = await fetch("/api/mercados", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); return r.json(); }
+async function hacer(body, ok) { try { const x = await api(body); msg(x.ok ? (ok || x.mensaje) : "No se pudo: " + x.error); return x.ok; } catch (e) { msg("No pude hablar con el bot."); return false; } }
+window.renderMk = d => {
+  L = d.lista_mercados || []; const box = q("mkList"); if (!box) return;
+  const fa = document.activeElement; if (fa && box.contains(fa) && fa.matches("input")) return;
+  box.innerHTML = L.map(m => `<div class="mk${m.activo ? " on" : ""}" data-id="${E(m.id)}">
+   <div class="top"><input type="checkbox" data-sel="${E(m.id)}" ${SEL.has(m.id) ? "checked" : ""} aria-label="Seleccionar ${E(m.nombre)}"><b>${E(m.nombre)}</b><span class="st${m.activo ? " on" : ""}"><i></i>${m.activo ? "Probando" : "Apagado"}</span>${m.id !== "btc" ? `<button class="ib x" data-q="${E(m.id)}" aria-label="Quitar ${E(m.nombre)}">✕</button>` : ""}</div>
+   <div class="kv"><span>${E(m.serie)}</span><span>Precio <b class="num">${m.spot ? fp(m.precio) : "sin precio cada seg."}</b></span><span>Ventanas <b>${m.ventanas}</b></span></div>
+   <div class="kv"><span>Hoy <b class="num ${m.hoy_pnl > 0 ? "g" : m.hoy_pnl < 0 ? "r" : ""}">${usd(m.hoy_pnl)}</b> (${m.hoy_operaciones} ops${m.hoy_aciertos_pct != null ? " · " + m.hoy_aciertos_pct + "%" : ""})</span>${m.abiertas ? `<span>Abiertas <b>${m.abiertas}</b></span>` : ""}${m.real ? '<span class="tag real" style="font-size:10px;padding:1px 6px">REAL</span>' : ""}</div>
+   ${!m.spot ? '<span class="err">Solo E2/E4 (miran solo a Kalshi)</span>' : m.spot === "PAXG-USD" ? '<span class="mut" style="font-size:12px">Precio aproximado (PAXG), se calibra al abrir cada ventana</span>' : ""}
+   <button class="sw${m.activo ? " on" : ""}" data-p="${E(m.id)}" aria-pressed="${m.activo}"><i></i>${E(m.nombre)} ${m.activo ? "ENCENDIDO" : "APAGADO"}</button></div>`).join("");
+};
+document.addEventListener("change", e => { const c = e.target.closest && e.target.closest("[data-sel]"); if (!c) return; c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel); });
+document.addEventListener("click", async e => {
+  const t = e.target.closest && e.target.closest("[data-p],[data-q],#mkAll,#mkOn,#mkOff,#mkAdd,#mkOk,#mkNo"); if (!t) return;
+  if (t.dataset.p) { const m = L.find(x => x.id === t.dataset.p); if (m) await hacer({accion: m.activo ? "apagar" : "encender", ids: [m.id]}, `${m.nombre} ${m.activo ? "apagado" : "encendido"}.`); return; }
+  if (t.dataset.q) { const m = L.find(x => x.id === t.dataset.q); if (m && confirm(`¿Quitar ${m.nombre} de la lista? Su historial se guarda.`)) await hacer({accion: "quitar", ids: [m.id]}); return; }
+  if (t.id === "mkAll") { const todos = L.length && L.every(m => SEL.has(m.id)); SEL.clear(); if (!todos) L.forEach(m => SEL.add(m.id)); document.querySelectorAll("[data-sel]").forEach(c => { c.checked = SEL.has(c.dataset.sel); }); return; }
+  if (t.id === "mkOn" || t.id === "mkOff") { if (!SEL.size) { msg("Marca primero los mercados (casilla de cada uno) o usa ☑ Seleccionar todos."); return; } await hacer({accion: t.id === "mkOn" ? "encender" : "apagar", ids: [...SEL]}); return; }
+  if (t.id === "mkAdd") { q("mkForm").hidden = false; q("mkN").focus(); return; }
+  if (t.id === "mkNo") { q("mkForm").hidden = true; return; }
+  if (t.id === "mkOk") { if (await hacer({accion: "agregar", mercado: {nombre: q("mkN").value, serie: q("mkS").value, spot: q("mkC").value}})) { q("mkForm").hidden = true; q("mkN").value = q("mkS").value = q("mkC").value = ""; } }
+});
 })();
 </script>
 </body>
