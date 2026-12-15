@@ -452,7 +452,7 @@ const v = x => x == null ? "" : x;
 const PRABIERTO = new Set();
 // [clave, etiqueta, escala] escala 100 = se muestra en puntos (0.05 -> 5)
 const PR_COMUN = [["precio_min", "Precio mín. ¢"], ["precio_max", "Precio máx. ¢"], ["seg_min", "Entra desde (seg. que faltan)"], ["seg_max", "Entra hasta (seg. que faltan)"],
-  ["horas_excluidas", "Horas sin operar (ej. 9-15, 20-22)"], ["stop_c", "Stop ¢ bajo la entrada"], ["candado", "Candado: llega a ¢ y vuelve a la entrada"],
+  ["horas_excluidas", "Horas sin operar (ej. 9-15, 20-22)"], ["stop_c", "Stop ¢ bajo la entrada"], ["meta_c", "Meta ¢ sobre la entrada"], ["candado", "Candado: llega a ¢ y vuelve a la entrada"],
   ["escalones", "Escalones de stop ¢ (ej. 85,95)"], ["trailing_inicio_c", "Stop que sube: empieza en +¢"], ["trailing_paso_c", "…y sube cada ¢"], ["trailing_dist_c", "…stop queda ¢ bajo el nivel (0 = en el nivel)"], ["salida_tiempo", "Stop por tiempo (≤50¢ 5-2 min, ≤60¢ últimos 2)"]];
 const PR_TIPO = {modelo: [["ventaja_min", "Ventaja mín. (puntos)", 100]],
   adelanto: [["ventaja_min", "Ventaja mín. (puntos)", 100], ["ventana_seg", "Mira BTC hace (seg)"], ["mov_min", "Movimiento mín. (puntos)", 100], ["salida_seg", "Giro: mira hace (seg)"], ["giro_min", "Giro mín. (puntos)", 100]]};
