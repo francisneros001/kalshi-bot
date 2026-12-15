@@ -195,8 +195,9 @@ class RealTrader:
         ok, why = self.puede_operar(estrategia["id"])
         if not ok:
             return
-        if any(p["estrategia"] == estrategia["id"] for p in self.positions.values()):
-            return  # una operacion real activa por modelo a la vez
+        serie = ticker.split("-")[0]
+        if any(p["estrategia"] == estrategia["id"] and p["ticker"].split("-")[0] == serie for p in self.positions.values()):
+            return  # una operacion real activa por modelo y por mercado a la vez
         price = int(round(ask_c))
         monto = float(self.cfg.get("monto_por_operacion", 5))
         count = int(monto // (price / 100.0))
