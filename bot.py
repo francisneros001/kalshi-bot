@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 import webbrowser
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -41,6 +42,20 @@ HEADERS = {"User-Agent": "kalshi-paper-bot/1.0", "Accept": "application/json"}
 ET = dt.timezone(dt.timedelta(hours=-5))  # hora de Nueva York (invierno)
 
 LOCK = threading.Lock()
+
+# Mercados de 15 min que se pueden probar (Francisco, 15 dic 2026). "spot" = precio de referencia en Coinbase
+# (None = no hay precio gratis cada segundo: ahi solo corren las estrategias que miran solo a Kalshi, como E2).
+# "real" = si ese mercado puede usar dinero real (por defecto solo Bitcoin).
+MERCADOS_DEF = [
+    {"id": "btc", "nombre": "Bitcoin", "serie": "KXBTC15M", "spot": "BTC-USD", "activo": True, "real": True},
+    {"id": "oro", "nombre": "Oro", "serie": "KXGOLD15M", "spot": "PAXG-USD", "proxy": True, "activo": False, "real": False},
+    {"id": "plata", "nombre": "Plata", "serie": "KXSILVER15M", "spot": None, "activo": False, "real": False},
+    {"id": "sp500", "nombre": "S&P 500", "serie": "KXINX15M", "spot": None, "activo": False, "real": False},
+    {"id": "eth", "nombre": "Ethereum", "serie": "KXETH15M", "spot": "ETH-USD", "activo": False, "real": False},
+    {"id": "sol", "nombre": "Solana", "serie": "KXSOL15M", "spot": "SOL-USD", "activo": False, "real": False},
+    {"id": "xrp", "nombre": "XRP", "serie": "KXXRP15M", "spot": "XRP-USD", "activo": False, "real": False},
+]
+SIGMA_DEF = {"btc": 0.00008}
 
 # Estrategias nuevas que se agregan solas a config.json (sin tocar tus ajustes de las demas)
 NUEVAS = [
@@ -225,6 +240,14 @@ def asegurar_estrategias():
             log("Estrategias retiradas: " + ", ".join(RETIRAR))
             cambio = True
         hechos = cfg.setdefault("cambios_aplicados", [])
+        if "mercados_15dic" not in hechos:
+            if not cfg.get("mercados"):
+                ms = [dict(m) for m in MERCADOS_DEF]
+                ms[0]["serie"] = cfg.get("serie", "KXBTC15M")
+                cfg["mercados"] = ms
+            hechos.append("mercados_15dic")
+            log("Mercados: Bitcoin encendido; Oro, Plata, S&P 500, ETH, SOL y XRP listos para encender desde el panel")
+            cambio = True
         if "e3_sin_meta" not in hechos:
             for e in ests:
                 if e["id"] == "modelo":
@@ -348,6 +371,9 @@ class PaperBot:
         self.cfg = load_cfg()
         self.btc = None
         self.btc_hist = deque()          # (epoch, precio) ultimos 15 min
+        self.spot = {}                   # mercado -> precio de referencia
+        self.spot_hist = {"btc": self.btc_hist}
+        self.basis = {}                  # mercado -> objetivo / precio de referencia al abrir la ventana (ajusta PAXG al oro)
         self.markets = {}                # ticker -> info para el panel
         self.strike_seen = {}            # ticker -> BTC al abrir (si Kalshi no da strike)
         self.positions = {}              # id -> posicion abierta
@@ -389,17 +415,25 @@ class PaperBot:
         guardar_seguro(STATE_PATH, json.dumps(st))
 
     # ---------- datos de mercado
-    def fetch_btc(self):
-        d = get_json(COINBASE)
+    def fetch_spot(self, mk):
+        prod = mk.get("spot")
+        if not prod:
+            return None
+        d = get_json(f"https://api.exchange.coinbase.com/products/{prod}/ticker")
         px = float(d["price"])
         t = time.time()
-        self.btc = px
-        self.btc_hist.append((t, px))
-        while self.btc_hist and t - self.btc_hist[0][0] > 900:
-            self.btc_hist.popleft()
+        mid = mk["id"]
+        h = self.spot_hist.setdefault(mid, deque())
+        h.append((t, px))
+        while h and t - h[0][0] > 900:
+            h.popleft()
+        self.spot[mid] = px
+        if mid == "btc":
+            self.btc = px
+        return px
 
-    def sigma_per_sec(self):
-        h = list(self.btc_hist)
+    def sigma_per_sec(self, mid="btc"):
+        h = list(self.spot_hist.get(mid, ()))
         acc, n = 0.0, 0
         for (t0, p0), (t1, p1) in zip(h, h[1:]):
             d = t1 - t0
@@ -409,35 +443,69 @@ class PaperBot:
             acc += r * r / d
             n += 1
         if n < 30:
-            return 0.00008  # valor por defecto aprox. para BTC
-        return max(math.sqrt(acc / n), 0.00002)
+            return SIGMA_DEF.get(mid, 0.00005)  # valor por defecto mientras junta precios
+        return max(math.sqrt(acc / n), 0.000005)
 
-    def model_prob(self, strike, secs_left):
-        """Probabilidad de que BTC cierre >= strike (lado SI)."""
-        if not self.btc or not strike or secs_left <= 0:
+    def model_prob(self, strike, secs_left, mid="btc"):
+        """Probabilidad de que el precio de referencia cierre >= strike (lado SI)."""
+        px = self.spot.get(mid)
+        if not px or not strike or secs_left <= 0:
             return None
-        s = self.sigma_per_sec() * math.sqrt(secs_left)
-        return norm_cdf(math.log(self.btc / strike) / s)
+        b = self.basis.get(mid)
+        if b:
+            px *= b
+        elif (lambda m: m.get("proxy") or m.get("spot") == "PAXG-USD")(next((m for m in self.mercados_cfg() if m["id"] == mid), {})):
+            return None  # precio aproximado (PAXG): espera a calibrarlo con la apertura de la ventana
+        s = self.sigma_per_sec(mid) * math.sqrt(secs_left)
+        return norm_cdf(math.log(px / strike) / s)
 
-    def fetch_markets(self):
-        serie = self.cfg.get("serie", "KXBTC15M")
+    def fetch_markets(self, serie=None):
+        serie = serie or self.cfg.get("serie", "KXBTC15M")
         d = get_json(f"{KALSHI}/markets?series_ticker={serie}&status=open&limit=20")
         return d.get("markets", [])
+
+    def mercados_cfg(self):
+        return self.cfg.get("mercados") or [dict(MERCADOS_DEF[0], serie=self.cfg.get("serie", "KXBTC15M"))]
+
+    def mercado_de(self, tk):
+        for mk in self.mercados_cfg():
+            if tk and tk.startswith(mk["serie"] + "-"):
+                return mk
+        return {"id": "btc", "nombre": "Bitcoin", "real": True}
 
     # ---------- ciclo principal (cada segundo)
     def tick(self):
         self.cfg = load_cfg()
         self.real.update_cfg(self.cfg)
-        try:
-            self.fetch_btc()
-        except Exception as e:
-            self.errors.append(f"{dt.datetime.now():%H:%M:%S} BTC: {e}")
-        mkts = self.fetch_markets()
+        con_pos = {self.mercado_de(p["ticker"])["id"] for p in self.positions.values()}
+        con_pos |= {self.mercado_de(p["ticker"])["id"] for p in self.real.positions.values()}
+        lista = [mk for mk in self.mercados_cfg() if mk.get("activo") or mk["id"] in con_pos]
+
+        def carga(mk):
+            try:
+                self.fetch_spot(mk)
+            except Exception as e:
+                self.errors.append(f"{dt.datetime.now():%H:%M:%S} {mk['nombre']} precio: {e}")
+            return mk, self.fetch_markets(mk["serie"])
+
+        res = []
+        if lista:
+            with ThreadPoolExecutor(min(8, len(lista))) as ex:
+                futs = [ex.submit(carga, mk) for mk in lista]
+                for f in futs:
+                    try:
+                        res.append(f.result())
+                    except urllib.error.HTTPError:
+                        raise
+                    except Exception as e:
+                        self.errors.append(f"{dt.datetime.now():%H:%M:%S} Kalshi: {e}")
         self.last_ok = now_utc().isoformat()
         now = now_utc()
         seen = {}
         tick_rows = []
-        for m in mkts:
+        for mk, m in ((mk, m) for mk, ms in res for m in ms):
+            mid = mk["id"]
+            px = self.spot.get(mid)
             tk = m.get("ticker")
             close = parse_time(m.get("close_time"))
             opent = parse_time(m.get("open_time"))
@@ -449,30 +517,34 @@ class PaperBot:
             q = quotes(m)
             strike = m.get("floor_strike") or m.get("cap_strike")
             if not strike:
-                if tk not in self.strike_seen and opent and 0 <= (now - opent).total_seconds() <= 10 and self.btc:
-                    self.strike_seen[tk] = self.btc
+                if tk not in self.strike_seen and opent and 0 <= (now - opent).total_seconds() <= 10 and px:
+                    self.strike_seen[tk] = px
                 strike = self.strike_seen.get(tk)
             try:
                 strike = float(strike) if strike else None
             except (TypeError, ValueError):
                 strike = None
-            p = self.model_prob(strike, secs_left)
+            if strike and px and opent and 0 <= (now - opent).total_seconds() <= 30:
+                self.basis[mid] = strike / px   # el objetivo es el precio real al abrir: calibra la referencia
+            p = self.model_prob(strike, secs_left, mid)
             seen[tk] = {"ticker": tk, "titulo": m.get("title") or m.get("yes_sub_title") or tk,
                         "seg_restantes": int(secs_left), "cierre": close.isoformat(),
-                        "strike": strike, "prob_modelo": p, **q}
+                        "strike": strike, "prob_modelo": p, "mercado": mid, "mercado_nombre": mk["nombre"],
+                        "spot": px, **q}
             tick_rows.append([now.isoformat(), tk, int(secs_left), q["yes_bid"], q["yes_ask"],
-                              q["no_bid"], q["no_ask"], self.btc, strike,
+                              q["no_bid"], q["no_ask"], px, strike,
                               round(p, 4) if p is not None else ""])
             self._quotes[tk] = q
             if p is not None and q["yes_bid"] is not None and q["yes_ask"] is not None:
                 h = self.lag_hist.setdefault(tk, deque())
                 ts = time.time()
-                h.append((ts, self.btc, p, (q["yes_bid"] + q["yes_ask"]) / 200.0))
+                h.append((ts, px, p, (q["yes_bid"] + q["yes_ask"]) / 200.0))
                 while h and ts - h[0][0] > 120:
                     h.popleft()
             with LOCK:
                 self._manage_positions(tk, q, now)
-                self._entries(tk, q, secs_left, p, close)
+                if mk.get("activo"):
+                    self._entries(tk, q, secs_left, p, close, mk)
         for tk in list(self.lag_hist):
             if tk not in seen:
                 del self.lag_hist[tk]
@@ -582,15 +654,17 @@ class PaperBot:
         n += sum(1 for p in self.positions.values() if p["estrategia"] == sid and p["dia"] == d)
         return n
 
-    def _entries(self, tk, q, secs_left, p, close):
+    def _entries(self, tk, q, secs_left, p, close, mk=None):
+        mk = mk or self.mercado_de(tk)
+        mid = mk["id"]
         for s in self.cfg.get("estrategias", []):
             if not s.get("activa", True):
                 continue
             sid = s["id"]
             # puede volver a entrar en la misma ventana, pero solo una operacion activa por modelo a la vez
-            if any(x["estrategia"] == sid for x in self.positions.values()):
+            if any(x["estrategia"] == sid and x.get("mercado", "btc") == mid for x in self.positions.values()):
                 continue
-            if time.time() - getattr(self, "_ultimo_cierre", {}).get(sid, 0) < 15:
+            if time.time() - getattr(self, "_ultimo_cierre", {}).get((sid, mid), 0) < 15:
                 continue                     # pausa de 15 s despues de cerrar, para no comprar y vender en el mismo segundo
             if not (s.get("seg_min", 0) <= secs_left <= s.get("seg_max", 900)):
                 continue
@@ -621,9 +695,10 @@ class PaperBot:
                     if edge >= s.get("ventaja_min", 0.05) and edge > best:
                         best, side = edge, sd
             if side:
-                self._open(s, tk, side, q[f"{side}_ask"], close, p)
+                self._open(s, tk, side, q[f"{side}_ask"], close, p, mk)
 
-    def _open(self, s, tk, side, ask, close, p):
+    def _open(self, s, tk, side, ask, close, p, mk=None):
+        mk = mk or self.mercado_de(tk)
         stake = s.get("monto")
         if not stake:
             stake = self.cfg.get("bankroll", 500) * self.cfg.get("tamano_pct", 2) / 100.0
@@ -641,12 +716,13 @@ class PaperBot:
         self.next_id += 1
         self.positions[pid] = {
             "id": pid, "estrategia": s["id"], "nombre": s.get("nombre", s["id"]), "ticker": tk,
+            "mercado": mk["id"], "mercado_nombre": mk.get("nombre", mk["id"]),
             "lado": side, "entrada": ask, "contratos": qty, "comision_entrada": fee(qty, ask),
             "meta": target, "stop": stop, "stop_c": stop_c, "abierta": now_utc().isoformat(), "cierre_mercado": close.isoformat(),
             "dia": today_et(), "prob_modelo": p, "ruta": [], "bid": None, "esperando_resultado": False,
         }
         self.traded.add((s["id"], tk))
-        if self.real.activado:
+        if self.real.activado and mk.get("real"):
             self._pending_real.append((s, tk, side, ask, close))
         log(f"ABRE #{pid} {s['id']} {tk} {side.upper()} {qty} @ {ask:.0f}c meta {target and round(target)} stop {stop and round(stop)}")
         self._save_state()
@@ -733,12 +809,14 @@ class PaperBot:
         if pid in self.positions:
             if not hasattr(self, "_ultimo_cierre"):
                 self._ultimo_cierre = {}
-            self._ultimo_cierre[self.positions[pid]["estrategia"]] = time.time()
+            pp = self.positions[pid]
+            self._ultimo_cierre[(pp["estrategia"], pp.get("mercado", "btc"))] = time.time()
         pos = self.positions.pop(pid)
         qty = pos["contratos"]
         pnl = qty * (px - pos["entrada"]) / 100.0 - pos["comision_entrada"] - fee_out
         rec = {k: pos.get(k) for k in ("id", "estrategia", "nombre", "ticker", "lado", "entrada",
-                                       "contratos", "meta", "stop", "abierta", "dia", "prob_modelo")}
+                                       "contratos", "meta", "stop", "abierta", "dia", "prob_modelo",
+                                       "mercado", "mercado_nombre")}
         rec.update({"salida": px, "motivo": motivo, "cerrada": now_utc().isoformat(),
                     "comisiones": round(pos["comision_entrada"] + fee_out, 2),
                     "pnl": round(pnl, 2), "gano": pnl > 0, "version": self.upd.version})
@@ -786,6 +864,20 @@ class PaperBot:
             out.append(row)
         return out
 
+    def lista_mercados(self):
+        d = today_et()
+        out = []
+        for mk in self.mercados_cfg():
+            mid = mk["id"]
+            hoy = [c for c in self.closed if c.get("mercado", "btc") == mid and c["dia"] == d]
+            out.append({"id": mid, "nombre": mk.get("nombre", mid), "serie": mk.get("serie"), "spot": mk.get("spot"),
+                        "activo": bool(mk.get("activo")), "real": bool(mk.get("real")), "precio": self.spot.get(mid),
+                        "ventanas": sum(1 for v in self.markets.values() if v.get("mercado") == mid),
+                        "abiertas": sum(1 for p in self.positions.values() if p.get("mercado", "btc") == mid),
+                        "hoy_operaciones": len(hoy), "hoy_pnl": round(sum(c["pnl"] for c in hoy), 2),
+                        "hoy_aciertos_pct": round(100 * sum(1 for c in hoy if c["pnl"] > 0) / len(hoy)) if hoy else None})
+        return out
+
     def _sesion(self):
         items = [c for c in self.closed if c.get("cerrada", "") >= self.started]
         g = sum(c["pnl"] for c in items if c["pnl"] > 0)
@@ -802,6 +894,7 @@ class PaperBot:
             return {
                 "ahora": now_utc().isoformat(), "inicio": self.started, "ultimo_ok": self.last_ok,
                 "btc": self.btc, "sigma": self.sigma_per_sec(), "mercados": list(self.markets.values()),
+                "lista_mercados": self.lista_mercados(),
                 "abiertas": list(self.positions.values()), "cerradas": self.closed[-50:][::-1],
                 "estadisticas": self.stats(), "errores": list(self.errors)[-5:],
                 "serie": self.cfg.get("serie", "KXBTC15M"),
@@ -918,6 +1011,61 @@ def guardar_ajustes(body):
             return {"ok": False, "error": str(e)}
 
 
+def guardar_mercados(body):
+    """Encender, apagar, agregar o quitar mercados de prueba desde el panel."""
+    import re
+    with SAVE_LOCK:
+        try:
+            cfg = load_cfg()
+            ms = cfg.get("mercados") or [dict(m) for m in MERCADOS_DEF]
+            cfg["mercados"] = ms
+            acc = body.get("accion")
+            ids = [str(x) for x in (body.get("ids") or [])]
+            if acc in ("encender", "apagar"):
+                n = 0
+                for mk in ms:
+                    if mk["id"] in ids:
+                        mk["activo"] = acc == "encender"
+                        n += 1
+                if not n:
+                    raise ValueError("no elegiste ningun mercado")
+                msg = f"{n} mercado(s) {'encendido(s)' if acc == 'encender' else 'apagado(s)'}"
+            elif acc == "agregar":
+                m = body.get("mercado") or {}
+                nombre = str(m.get("nombre") or "").strip()[:24]
+                serie = str(m.get("serie") or "").strip().upper()
+                spot = str(m.get("spot") or "").strip().upper() or None
+                if not nombre:
+                    raise ValueError("ponle un nombre")
+                if not re.fullmatch(r"KX[A-Z0-9]{2,30}", serie):
+                    raise ValueError("la serie de Kalshi va como KXGOLD15M")
+                if spot and not re.fullmatch(r"[A-Z0-9]{2,10}-[A-Z]{2,5}", spot):
+                    raise ValueError("el precio de Coinbase va como ETH-USD (o dejalo vacio)")
+                if any(x["serie"] == serie for x in ms):
+                    raise ValueError("ese mercado ya esta en la lista")
+                base = re.sub(r"[^a-z0-9]", "", serie.lower().replace("kx", "").replace("15m", "")) or "m"
+                mid, k = base, 2
+                while any(x["id"] == mid for x in ms):
+                    mid, k = f"{base}{k}", k + 1
+                ms.append({"id": mid, "nombre": nombre, "serie": serie, "spot": spot, "activo": False, "real": False})
+                msg = f"{nombre} agregado (apagado)"
+            elif acc == "quitar":
+                if "btc" in ids:
+                    raise ValueError("Bitcoin no se puede quitar")
+                if any(p.get("mercado") in ids for p in BOT.positions.values()):
+                    raise ValueError("ese mercado tiene una operacion abierta; espera a que cierre")
+                antes = len(ms)
+                ms[:] = [x for x in ms if x["id"] not in ids]
+                msg = f"{antes - len(ms)} mercado(s) quitado(s)"
+            else:
+                raise ValueError("accion no valida")
+            guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
+            log("Mercados: " + msg)
+            return {"ok": True, "mensaje": msg}
+        except (ValueError, TypeError) as e:
+            return {"ok": False, "error": str(e)}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -956,7 +1104,7 @@ class Handler(BaseHTTPRequestHandler):
             out = r.probar_conexion()
         elif self.path == "/api/actualizar":
             out = BOT.upd.revisar(instalar=True)
-        elif self.path in ("/api/ajustes", "/api/cerrar"):
+        elif self.path in ("/api/ajustes", "/api/cerrar", "/api/mercados"):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
@@ -966,6 +1114,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = {"ok": False, "error": "datos invalidos"}
             elif self.path == "/api/ajustes":
                 out = guardar_ajustes(body)
+            elif self.path == "/api/mercados":
+                out = guardar_mercados(body)
             elif body.get("tipo") == "real":
                 out = r.cerrar_manual(str(body.get("id")))
             else:
