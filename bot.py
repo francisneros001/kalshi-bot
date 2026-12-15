@@ -260,6 +260,15 @@ def asegurar_estrategias():
             hechos.append("real_e10_15dic")
             log("Dinero real: E10 queda como estrategia por defecto")
             cambio = True
+        if "real_e11_15dic" not in hechos:
+            rc = cfg.setdefault("real", {})
+            rc["estrategias"] = ["adelanto"]
+            for e in ests:
+                if e["id"] == "adelanto":
+                    e["activa"] = True
+            hechos.append("real_e11_15dic")
+            log("Dinero real: E11 (Adelanto) queda como estrategia por defecto; sale cuando BTC se voltea")
+            cambio = True
         if "escalon_85" not in hechos:
             for e in ests:
                 if e["id"] in ("escalon_90_95", "escalon_90_95_stop50"):
@@ -487,6 +496,10 @@ class PaperBot:
                 self.real.vigilar(self._quotes)
             except Exception as e:
                 self.real._err(f"stop: {e}")
+            try:
+                self._giro_real()
+            except Exception as e:
+                self.real._err(f"giro E11: {e}")
         if self.real.positions and time.time() - self._last_real_manage >= 3:
             self._last_real_manage = time.time()
             try:
@@ -548,6 +561,20 @@ class PaperBot:
             return False
         sg = 1 if lado == "yes" else -1
         return (h[-1][2] - r[2]) * sg <= -s.get("giro_min", 0.04)
+
+    def _giro_real(self):
+        """E11 con dinero real: vende cuando BTC se voltea (la misma salida que en papel)."""
+        for pid, rp in list(self.real.positions.items()):
+            s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == rp["estrategia"]), {})
+            if s.get("tipo") != "adelanto":
+                continue
+            bid = self.real.bids.get(rp["ticker"], {}).get(rp["lado"])
+            if bid is None or not self._giro_adelanto(s, rp["ticker"], rp["lado"]):
+                continue
+            if time.time() - self.real._last_sell_try.get(pid, 0) < 3:
+                continue
+            self.real._last_sell_try[pid] = time.time()
+            self.real.vender_ya(pid, bid, "BTC se volteo (giro de tendencia)")
 
     def _count_today(self, sid):
         d = today_et()
