@@ -1,9 +1,9 @@
 {
-  "version": "1.8.6",
-  "nota": "Borradas E3 (modelo), E4, E9, E10 y E11. Nuevas: E1 = E2 + stop que sube cada 5c (llega a +5c: stop en la entrada); E3 = E1 + stop a -30c. La tarjeta principal muestra el modelo de Bitcoin.",
+  "version": "1.8.7",
+  "nota": "Botones para empezar de cero: todas las cuentas en papel (historial, cuenta, sesión, prueba realista) o los resultados de una estrategia. Lo anterior se archiva, no se borra.",
   "archivos": {
-    "bot.py": "9ce07aebed26f353237c843e24298ba0d1e25eb20d68facc96ab056165958d66",
+    "bot.py": "8b55fad88a29ff31e6adb94c5bfb45ddf452fb2411a7d48e4171cde1134b7138",
     "real.py": "c7f8a3fdedc369cdee30c0ec44b87e573aea0a994ce95bffc35e29cd8bbcc572",
-    "panel.html": "c98a0c42dc37e51abbd1fa21cd0384bce1bd5f4ec642a298384594af766252ff"
+    "panel.html": "45502ca4091f6f5f8c606d4cdfebc3582ae8af40e66fbb766bdc8fbe57a22228"
   }
 }
