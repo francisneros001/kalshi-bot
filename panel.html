@@ -37,6 +37,14 @@
   input[type=number] { width:90px; } textarea { width:100%; min-height:70px; font-family:monospace; font-size:12px; }
   .row { display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin:6px 0; }
   .sm { padding:4px 10px; font-size:12px; }
+  .pcard { border:2px solid var(--line); border-radius:10px; padding:12px 14px; transition:background .3s,border-color .3s; }
+  .pcard.up { background:#12301f; border-color:#2fbf71; } .pcard.dn { background:#3a1716; border-color:#e5534b; } .pcard.eq { background:#1b2028; }
+  .pnlbig { font-size:30px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; }
+  .pcard.up .pnlbig { color:#5fe39a; } .pcard.dn .pnlbig { color:#ff8a83; }
+  .prow { display:flex; justify-content:space-between; gap:10px; padding:3px 0; border-bottom:1px solid #ffffff14; font-size:13px; }
+  .prow span { color:var(--mut); } .prow b { font-size:13px; font-variant-numeric:tabular-nums; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 2px; font-size:11px; }
+  .chip { padding:1px 7px; border-radius:99px; background:#0006; }
 </style>
 </head>
 <body>
@@ -126,24 +134,96 @@ const hora = iso => iso ? new Date(iso).toLocaleTimeString("es-US", {hour:"2-dig
 const lado = s => s === "yes" ? "SÍ (sube)" : "NO (baja)";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 
+const AJ = {};  // estrategia -> {escalones, trailing}
+function niveles(p) {
+  const a = AJ[p.estrategia] || {}, n = [...(a.escalones || [])];
+  if (a.trailing) for (let k = 0; k < 100; k++) {
+    const v = p.entrada * (1 + (a.trailing.inicio_pct + k * a.trailing.paso_pct) / 100);
+    if (v > 99) break; n.push(Math.round(v * 100) / 100);
+  }
+  return [...new Set(n.map(v => Math.round(v * 10) / 10))].sort((x, y) => x - y);
+}
+function rangeBar(p) {
+  // barra 0-100c: rojo por debajo de la entrada, verde por encima
+  const W = 320, H = 46, L = 8, R = 8, yb = 14, hb = 12;
+  const X = v => L + Math.max(0, Math.min(100, v)) / 100 * (W - L - R);
+  let g = `<rect x="${L}" y="${yb}" width="${X(p.entrada)-L}" height="${hb}" rx="3" fill="#e5534b" opacity=".55"/>
+    <rect x="${X(p.entrada)}" y="${yb}" width="${W-R-X(p.entrada)}" height="${hb}" rx="3" fill="#2fbf71" opacity=".55"/>`;
+  const mark = (v, col, lbl, up) => { if (v == null) return; const x = X(v);
+    g += `<line x1="${x}" x2="${x}" y1="${yb-3}" y2="${yb+hb+3}" stroke="${col}" stroke-width="2"/>
+      ${lbl ? `<text x="${x}" y="${up ? yb-5 : yb+hb+13}" fill="${col}" font-size="10" text-anchor="middle">${lbl}</text>` : ""}`; };
+  for (const e of niveles(p)) if (!p.piso || e > p.piso) mark(e, "#7be0a6", "", true);
+  mark(p.stop, "#ff6b63", "", false);
+  mark(p.piso, "#f0b44c", "", true);
+  mark(p.meta, "#2fbf71", "", true);
+  mark(p.entrada, "#ffffff", "entrada " + Math.round(p.entrada) + "¢", false);
+  if (p.bid != null) g += `<circle cx="${X(p.bid)}" cy="${yb+hb/2}" r="7" fill="#fff" stroke="#0f1216" stroke-width="2"/>`;
+  g += `<text x="${L}" y="${H-1}" fill="#8b94a3" font-size="9">0¢</text><text x="${W-R}" y="${H-1}" fill="#8b94a3" font-size="9" text-anchor="end">100¢</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">${g}</svg>`;
+}
 function chart(p) {
-  const W = 300, H = 110, pad = 6;
+  // precio de venta (bid) desde la compra hasta el cierre de la ventana
+  const W = 320, H = 130, L = 30, R = 6, T = 8, B = 16;
   const pts = p.ruta || [];
-  const vals = pts.map(x => x[1]).concat([p.entrada, p.meta ?? p.entrada, p.stop ?? p.entrada]);
-  let lo = Math.min(...vals) - 3, hi = Math.max(...vals) + 3;
-  lo = Math.max(0, lo); hi = Math.min(100, hi);
-  const y = v => H - pad - (v - lo) / (hi - lo || 1) * (H - 2*pad);
-  const t0 = pts.length ? pts[0][0] : 0, t1 = pts.length ? pts[pts.length-1][0] : 1;
-  const x = t => pad + (t - t0) / ((t1 - t0) || 1) * (W - 2*pad);
-  const path = pts.map((q,i) => (i ? "L" : "M") + x(q[0]).toFixed(1) + "," + y(q[1]).toFixed(1)).join(" ");
-  const line = (v, col, lbl) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-dasharray="4 3"/>
-     <text x="${W-2}" y="${y(v)-3}" fill="${col}" font-size="10" text-anchor="end">${lbl} ${Math.round(v)}¢</text>`;
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
-    ${line(p.entrada, "#8b94a3", "entrada")}
-    ${p.meta ? line(p.meta, "#2fbf71", "meta") : ""}
-    ${p.stop ? line(p.stop, "#e5534b", "stop") : ""}
-    <path d="${path}" fill="none" stroke="#4c8dff" stroke-width="1.8"/>
-  </svg>`;
+  const t0 = pts.length ? pts[0][0] : Date.parse(p.abierta) / 1000;
+  const t1 = Math.max(Date.parse(p.cierre_mercado) / 1000, pts.length ? pts[pts.length-1][0] : t0 + 1);
+  const lv = [p.entrada, p.stop, p.meta, p.piso, niveles(p).find(e => !p.piso || e > p.piso)].filter(v => v != null);
+  let lo = Math.min(...pts.map(q => q[1]), ...lv) - 4, hi = Math.max(...pts.map(q => q[1]), ...lv) + 4;
+  lo = Math.max(0, Math.floor(lo / 5) * 5); hi = Math.min(100, Math.ceil(hi / 5) * 5);
+  const X = t => L + (t - t0) / ((t1 - t0) || 1) * (W - L - R);
+  const Y = v => T + (hi - v) / ((hi - lo) || 1) * (H - T - B);
+  const ye = Y(p.entrada);
+  let g = `<rect x="${L}" y="${T}" width="${W-L-R}" height="${ye-T}" fill="#2fbf71" opacity=".10"/>
+    <rect x="${L}" y="${ye}" width="${W-L-R}" height="${H-B-ye}" fill="#e5534b" opacity=".10"/>`;
+  for (let v = lo; v <= hi; v += (hi - lo > 40 ? 20 : 10))
+    g += `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ffffff" opacity=".06"/><text x="${L-4}" y="${Y(v)+3}" fill="#8b94a3" font-size="9" text-anchor="end">${v}¢</text>`;
+  const line = (v, col, lbl, dash) => { if (v == null) return;
+    g += `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.3" ${dash ? 'stroke-dasharray="4 3"' : ""}/>
+      <text x="${W-R-2}" y="${Y(v)-3}" fill="${col}" font-size="10" text-anchor="end">${lbl} ${Math.round(v)}¢</text>`; };
+  line(p.entrada, "#ffffff", "entrada", false);
+  line(p.stop, "#ff6b63", "stop", true);
+  line(p.meta, "#2fbf71", "meta", true);
+  line(p.piso, "#f0b44c", "stop", true);
+  const sig = niveles(p).find(e => !p.piso || e > p.piso);
+  if (sig != null) line(sig, "#7be0a6", "próximo stop en", true);
+  if (pts.length > 1) {
+    const d = pts.map((q,i) => (i ? "L" : "M") + X(q[0]).toFixed(1) + "," + Y(q[1]).toFixed(1)).join(" ");
+    const last = pts[pts.length-1];
+    const col = last[1] >= p.entrada ? "#5fe39a" : "#ff8a83";
+    g += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2"/><circle cx="${X(last[0])}" cy="${Y(last[1])}" r="4" fill="${col}"/>`;
+  } else g += `<text x="${(L+W)/2}" y="${H/2}" fill="#8b94a3" font-size="11" text-anchor="middle">Esperando precios…</text>`;
+  const hh = t => new Date(t * 1000).toLocaleTimeString("es-US", {hour:"numeric", minute:"2-digit"});
+  g += `<text x="${L}" y="${H-3}" fill="#8b94a3" font-size="9">compra ${hh(t0)}</text><text x="${W-R}" y="${H-3}" fill="#8b94a3" font-size="9" text-anchor="end">cierra ${hh(t1)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">${g}</svg>`;
+}
+function posCard(p, o) {
+  // o: {real, nombre, pnl, left, boton}
+  const pnl = o.pnl, costo = p.contratos * p.entrada / 100;
+  const pct = p.bid != null ? (p.bid - p.entrada) / p.entrada * 100 : null;
+  const k = pnl == null ? "eq" : (pnl > 0 ? "up" : (pnl < 0 ? "dn" : "eq"));
+  const chips = [];
+  if (p.stop) chips.push(`<span class="chip" style="color:#ff8a83">Stop ${c(p.stop)}</span>`);
+  if (p.piso) chips.push(`<span class="chip" style="color:#f0b44c">Stop escalón ${c(p.piso)}</span>`);
+  if (p.meta) chips.push(`<span class="chip" style="color:#7be0a6">Meta ${c(p.meta)}</span>`);
+  const esc2 = niveles(p).filter(e => !p.piso || e > p.piso);
+  if (esc2.length) chips.push(`<span class="chip" style="color:#7be0a6">Próximos stops en ${esc2.map(e => Math.round(e) + "¢").join(" / ")}</span>`);
+  if (!p.stop && !p.piso && !p.meta) chips.push(`<span class="chip">Sin meta ni stop: espera el resultado</span>`);
+  return `<div class="pcard ${k}">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+      <div><b>${lado(p.lado)}</b> ${o.real ? '<span class="pill bad">REAL</span>' : ""}<div class="note">${esc(o.nombre)}</div></div>
+      <div class="note" style="text-align:right">${o.left > 0 && !p.esperando_resultado ? "faltan <b>" + mmss(o.left) + "</b>" : "esperando resultado…"}</div>
+    </div>
+    <div class="pnlbig">${money(pnl)} <span style="font-size:16px">${pct == null ? "" : (pct >= 0 ? "+" : "") + pct.toFixed(1) + "%"}</span></div>
+    ${rangeBar(p)}
+    <div class="chips">${chips.join("")}</div>
+    ${chart(p)}
+    <div class="prow"><span>Entrada</span><b>${c(p.entrada)} × ${p.contratos} = $${costo.toFixed(2)}</b></div>
+    <div class="prow"><span>Venta ahora</span><b>${c(p.bid)}</b></div>
+    <div class="prow"><span>Si gana (llega a $1)</span><b class="pos">+$${(p.contratos * (100 - p.entrada) / 100).toFixed(2)}</b></div>
+    <div class="prow"><span>Si pierde (llega a $0)</span><b class="neg">−$${costo.toFixed(2)}</b></div>
+    <div class="prow"><span>Ventana</span><b>${esc(p.ticker)}</b></div>
+    <div style="margin-top:8px">${o.boton || ""}</div>
+  </div>`;
 }
 
 async function refresh() {
@@ -172,16 +252,12 @@ async function refresh() {
 
   // abiertas
   const now = new Date(d.ahora);
+  for (const e of (d.ajustes?.estrategias || [])) AJ[e.id] = e;
   $("open").innerHTML = d.abiertas.length ? d.abiertas.map(p => {
     const left = (new Date(p.cierre_mercado) - now) / 1000;
     const unr = p.bid != null ? p.contratos * (p.bid - p.entrada) / 100 : null;
-    return `<div class="card">
-      <div><b>#${p.id} · ${lado(p.lado)}</b> <span class="mut">${esc(p.nombre)}</span></div>
-      <div class="note">${esc(p.ticker)} · ${p.contratos} contratos · entrada ${c(p.entrada)} · meta ${p.meta ? c(p.meta) : "sin meta"} · stop ${p.stop ? c(p.stop) : "sin stop"}</div>
-      <div>Ahora ${c(p.bid)} · <span class="${cls(unr)}">${money(unr)}</span> · ${p.esperando_resultado ? "esperando resultado…" : "faltan " + mmss(left)}</div>
-      ${chart(p)}
-      ${p.esperando_resultado ? "" : `<button class="sm" onclick="cerrar('papel','${p.id}')">Cerrar ahora a ${c(p.bid)}</button>`}
-    </div>`;
+    return posCard(p, {nombre: p.nombre, pnl: unr, left,
+      boton: p.esperando_resultado ? "" : `<button class="sm" onclick="cerrar('papel','${p.id}')">Cerrar ahora a ${c(p.bid)}</button>`});
   }).join("") : '<p class="mut">Ninguna posición abierta.</p>';
 
   // mercados
@@ -344,14 +420,10 @@ function renderReal(r) {
   $("realopen").innerHTML = r.abiertas.length ? r.abiertas.map(p => {
     const left = (new Date(p.cierre_mercado) - now) / 1000;
     const vend = (p.vendidos_meta || 0) + (p.ventas || []).reduce((a, x) => a + x[0], 0);
-    return `<div class="card">
-      <div><b>${lado(p.lado)}</b> <span class="mut">${esc(NOMBRES[p.estrategia] || p.estrategia)}</span> <span class="pill bad">REAL</span></div>
-      <div class="note">${esc(p.ticker)} · ${p.contratos} contratos${vend ? ` (${vend} ya vendidos)` : ""} · entrada ${c(p.entrada)} · meta ${p.meta ? c(p.meta) + (p.orden_venta ? " (puesta en Kalshi)" : "") : "sin meta"} · stop ${p.stop ? c(p.stop) : "sin stop"}</div>
-      ${p.meta && !p.orden_venta && !vend ? '<div class="note neg">Sin orden de venta en Kalshi: revísala.</div>' : ""}
-      <div>Ahora ${c(p.bid)} · <span class="${cls(p.pnl_abierto)}">${money(p.pnl_abierto)}</span> · ${left > 0 ? "faltan " + mmss(left) : "esperando resultado…"}</div>
-      ${chart(p)}
-      ${left > 0 ? `<button class="sm danger" onclick="cerrar('real','${p.id}')">Vender ahora a ${c(p.bid)}</button>` : ""}
-    </div>`;
+    const aviso = (vend ? `<div class="note">${vend} contratos ya vendidos</div>` : "")
+      + (p.meta && !p.orden_venta && !vend ? '<div class="note neg">Sin orden de venta en Kalshi: revísala.</div>' : "");
+    return posCard(p, {real: true, nombre: NOMBRES[p.estrategia] || p.estrategia, pnl: p.pnl_abierto, left,
+      boton: aviso + (left > 0 ? `<button class="sm danger" onclick="cerrar('real','${p.id}')">Vender ahora a ${c(p.bid)}</button>` : "")});
   }).join("") : '<p class="mut">Ninguna posición real abierta.</p>';
 
   let t = `<tr><th>Hora</th><th>Estrategia</th><th>Lado</th><th>Contratos</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>P&L</th></tr>`;

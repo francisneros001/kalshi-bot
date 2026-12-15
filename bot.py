@@ -53,6 +53,10 @@ NUEVAS = [
     {"id": "escalon_90_95_stop50", "nombre": "E8 \u00b7 Como E7 + stop a -50%",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": 50, "monto": 10, "max_por_dia": None, "escalones": [85, 95]},
+    {"id": "escalon_stop50_trailing", "nombre": "E9 \u00b7 Como E8 + stop que sube desde +20%",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": 50, "monto": 10, "max_por_dia": None, "escalones": [85, 95],
+     "trailing": {"inicio_pct": 20, "paso_pct": 5}},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -71,6 +75,9 @@ NOMBRES = {
                       "(vende si baja de 85c); si llega a 95c sube el stop a 95c (vende si baja de 95c)."),
     "escalon_90_95_stop50": ("E8 \u00b7 Como E7 + stop a -50%",
                              "Igual que E7, y ademas vende si el precio cae a la mitad de lo que pagaste (perdida de 50%)."),
+    "escalon_stop50_trailing": ("E9 \u00b7 Como E8 + stop que sube desde +20%",
+                                "Igual que E8, y ademas: cuando va ganando +20% desde la entrada pone un stop ahi, "
+                                "y lo sube cada 5 puntos (+25%, +30%...). Vende si el precio baja del stop."),
 }
 
 
@@ -237,6 +244,21 @@ def asegurar_estrategias():
             guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
     except Exception as e:
         log(f"No pude agregar estrategias nuevas: {e}")
+
+
+def niveles_stop(s, entrada):
+    """Precios donde se pone (o sube) el stop: escalones fijos y, si hay, el stop que sube desde +X%."""
+    niv = [float(x) for x in (s.get("escalones") or [])]
+    tr = s.get("trailing")
+    if tr:
+        k = 0
+        while k < 100:
+            v = entrada * (1 + (tr.get("inicio_pct", 20) + k * tr.get("paso_pct", 5)) / 100.0)
+            if v > 99:
+                break
+            niv.append(round(v, 2))
+            k += 1
+    return sorted(set(niv))
 
 
 def en_horario_excluido(s):
@@ -492,12 +514,13 @@ class PaperBot:
                     if len(pos["ruta"]) > 1000:
                         pos["ruta"] = pos["ruta"][-1000:]
             esc_s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == pos["estrategia"]), {})
-            if esc_s.get("escalones") and bid is not None:
+            niveles = niveles_stop(esc_s, pos["entrada"])
+            if niveles and bid is not None:
                 piso = pos.get("piso")
                 if piso and bid < piso:
-                    self._close(pid, bid, f"stop escalonado (llego a {piso:.0f}c y bajo)", fee(pos["contratos"], bid))
+                    self._close(pid, bid, f"stop escalonado (llego a {piso:.1f}c y bajo)", fee(pos["contratos"], bid))
                     continue
-                for nivel in esc_s["escalones"]:
+                for nivel in niveles:
                     if bid >= nivel and (piso or 0) < nivel:
                         pos["piso"] = piso = float(nivel)
             if pos["meta"] and bid is not None and bid >= pos["meta"]:
@@ -626,7 +649,7 @@ class PaperBot:
                 "real": self.real.snapshot(),
                 "actualizacion": self.upd.snapshot(),
                 "sesion": self._sesion(),
-                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia")}
+                "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
 
