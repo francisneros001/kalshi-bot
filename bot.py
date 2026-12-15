@@ -53,10 +53,10 @@ NUEVAS = [
     {"id": "escalon_90_95_stop50", "nombre": "E8 \u00b7 Como E7 + stop a -50%",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": 50, "monto": 10, "max_por_dia": None, "escalones": [85, 95]},
-    {"id": "modelo_trailing", "nombre": "E9 \u00b7 E3 + stop que sube desde +20%", "copiar_de": "modelo",
+    {"id": "modelo_trailing", "nombre": "E9 \u00b7 E3 + stop desde +20c que sube cada 5c", "copiar_de": "modelo",
      "tipo": "modelo", "activa": True, "precio_min": 30, "precio_max": 80, "ventaja_min": 0.05,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
-     "trailing": {"inicio_pct": 20, "paso_pct": 5}},
+     "trailing": {"inicio_c": 20, "paso_c": 5}},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -75,9 +75,9 @@ NOMBRES = {
                       "(vende si baja de 85c); si llega a 95c sube el stop a 95c (vende si baja de 95c)."),
     "escalon_90_95_stop50": ("E8 \u00b7 Como E7 + stop a -50%",
                              "Igual que E7, y ademas vende si el precio cae a la mitad de lo que pagaste (perdida de 50%)."),
-    "modelo_trailing": ("E9 \u00b7 E3 + stop que sube desde +20%",
-                        "Misma entrada que E3 y sin meta, pero cuando va ganando +20% desde la entrada pone un stop ahi "
-                        "y lo sube cada 5 puntos (+25%, +30%...). Vende si el precio baja del stop; si no, espera el resultado."),
+    "modelo_trailing": ("E9 \u00b7 E3 + stop desde +20c que sube cada 5c",
+                        "Misma entrada que E3 y sin meta. Cuando el precio sube 20c sobre la entrada pone un stop ahi "
+                        "(compra a 50c: stop en 70c) y lo sube cada 5c (75c, 80c...). Vende si baja del stop; si no, espera el resultado."),
 }
 
 
@@ -216,6 +216,13 @@ def asegurar_estrategias():
             hechos.append("e3_sin_meta")
             log("E3 ahora sin meta: espera el resultado")
             cambio = True
+        if "e9_centavos" not in hechos:
+            for e in ests:
+                if e["id"] == "modelo_trailing":
+                    e["trailing"] = {"inicio_c": 20, "paso_c": 5}
+            hechos.append("e9_centavos")
+            log("E9: stop desde +20c sobre la entrada, sube cada 5c")
+            cambio = True
         if "escalon_85" not in hechos:
             for e in ests:
                 if e["id"] in ("escalon_90_95", "escalon_90_95_stop50"):
@@ -265,7 +272,10 @@ def niveles_stop(s, entrada):
     if tr:
         k = 0
         while k < 100:
-            v = entrada * (1 + (tr.get("inicio_pct", 20) + k * tr.get("paso_pct", 5)) / 100.0)
+            if "inicio_c" in tr:  # en centavos sobre la entrada
+                v = entrada + tr["inicio_c"] + k * tr.get("paso_c", 5)
+            else:  # en % sobre la entrada
+                v = entrada * (1 + (tr.get("inicio_pct", 20) + k * tr.get("paso_pct", 5)) / 100.0)
             if v > 99:
                 break
             niv.append(round(v, 2))

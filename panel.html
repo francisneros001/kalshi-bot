@@ -138,7 +138,8 @@ const AJ = {};  // estrategia -> {escalones, trailing}
 function niveles(p) {
   const a = AJ[p.estrategia] || {}, n = [...(a.escalones || [])];
   if (a.trailing) for (let k = 0; k < 100; k++) {
-    const v = p.entrada * (1 + (a.trailing.inicio_pct + k * a.trailing.paso_pct) / 100);
+    const v = a.trailing.inicio_c != null ? p.entrada + a.trailing.inicio_c + k * (a.trailing.paso_c ?? 5)
+      : p.entrada * (1 + (a.trailing.inicio_pct + k * a.trailing.paso_pct) / 100);
     if (v > 99) break; n.push(Math.round(v * 100) / 100);
   }
   return [...new Set(n.map(v => Math.round(v * 10) / 10))].sort((x, y) => x - y);
