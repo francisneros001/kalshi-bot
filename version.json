@@ -1,9 +1,9 @@
 {
-  "version": "1.8.7",
-  "nota": "Botones para empezar de cero: todas las cuentas en papel (historial, cuenta, sesión, prueba realista) o los resultados de una estrategia. Lo anterior se archiva, no se borra.",
+  "version": "1.8.8",
+  "nota": "Cada tarjeta de mercado tiene su gráfica en vivo; al tocar una se abre su panel completo.",
   "archivos": {
     "bot.py": "8b55fad88a29ff31e6adb94c5bfb45ddf452fb2411a7d48e4171cde1134b7138",
     "real.py": "c7f8a3fdedc369cdee30c0ec44b87e573aea0a994ce95bffc35e29cd8bbcc572",
-    "panel.html": "45502ca4091f6f5f8c606d4cdfebc3582ae8af40e66fbb766bdc8fbe57a22228"
+    "panel.html": "28f113e6a8914c2716efa4239e708ac9b929fad25eae4ba391ed1a576c3f4fff"
   }
 }
