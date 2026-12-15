@@ -348,8 +348,8 @@ function renderAjustes(d) {
     <div class="row">Estrategias con dinero real: ${ests.map(s => `<label><input type="checkbox" class="r-est" value="${esc(s.id)}" ${r.estrategias.includes(s.id) ? "checked" : ""}> ${esc((s.nombre||s.id).split(" \u00b7 ")[0])} <span class="mut">(${esc(s.id)})</span></label>`).join(" ")}</div>
     <div class="row">
       <label>Monto por operación $ <input type="number" id="r-monto" min="1" value="${v(r.monto_por_operacion)}"></label>
-      <label>Máx. operaciones/día <input type="number" id="r-max" min="1" value="${v(r.max_operaciones_dia)}"></label>
-      <label>Pérdida máx. del día $ <input type="number" id="r-perd" min="1" value="${v(r.perdida_max_dia)}"></label>
+      <label>Máx. operaciones/día (0 = sin límite) <input type="number" id="r-max" min="0" value="${v(r.max_operaciones_dia)}"></label>
+      <label>Pérdida máx. del día $ (0 = sin límite) <input type="number" id="r-perd" min="0" value="${v(r.perdida_max_dia)}"></label>
     </div>
     <div class="row"><label>Key ID de Kalshi <input type="text" id="r-keyid" size="40" value="${esc(r.llave_id)}"></label>
       <span class="note">${r.llave_lista ? "Llave privada: puesta ✓" : "Llave privada: falta"}</span></div>
@@ -409,7 +409,7 @@ function renderReal(r) {
     : (r.parado ? '<span class="pill bad">PARADO</span> · no hace compras nuevas (las ventas a la meta siguen en Kalshi)'
       : '<span class="pill ok">ENCENDIDO</span> · el bot compra y vende solo con tu dinero');
   let h = `<div class="big">${estado}</div>
-    <div class="note">Estrategias con dinero real: ${r.estrategias.join(", ") || "ninguna"} · $${r.monto_por_operacion} por operación · máx. ${r.max_operaciones_dia}/día · pérdida máx. del día $${r.perdida_max_dia}</div>
+    <div class="note">Estrategias con dinero real: ${r.estrategias.join(", ") || "ninguna"} · $${r.monto_por_operacion} por operación · máx. ${+r.max_operaciones_dia ? r.max_operaciones_dia + "/día" : "operaciones sin límite"} · ${+r.perdida_max_dia ? "pérdida máx. del día $" + r.perdida_max_dia : "pérdida del día sin límite"}</div>
     <div class="note">Llaves de Kalshi: ${r.llave_lista ? "puestas" : "no puestas"}${r.llave_error ? " · " + esc(r.llave_error) : ""}${r.saldo != null ? " · saldo $" + r.saldo.toFixed(2) : ""}</div>
     <div>Hoy: ${r.hoy_operaciones} operaciones · <span class="${cls(r.hoy_pnl)}">${money(r.hoy_pnl)}</span> · Total: <span class="${cls(r.total_pnl)}">${money(r.total_pnl)}</span></div>`;
   if (r.errores.length) h += `<div class="note neg" style="margin-top:6px">${r.errores.map(esc).join("<br>")}</div>`;
