@@ -187,6 +187,10 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
   <section>
     <h2>Ajustes (se guardan aquí, sin tocar config.json)</h2>
     <div class="scroll"><table id="ajtabla"></table></div>
+    <div style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="primary" onclick="guardar()">💾 Guardar cambios de estrategias</button>
+      <span class="note" id="ajmsg2"></span>
+    </div>
     <p class="note">Monto = dólares por operación. Meta % vacía o 0 = sin meta (sales tú con "Cerrar ahora" o se espera el resultado). Stop % vacío o 0 = sin stop loss. Máx./día vacío = sin límite (prueba las 24 horas). Los cambios aplican a las operaciones nuevas.</p>
     <h2 style="margin-top:16px">Dinero real</h2>
     <div id="ajreal"></div>
@@ -446,6 +450,34 @@ function renderCuenta(d) {
   $("modepill").className = "pill " + (r.activado && !r.parado ? "bad" : "");
 }
 const v = x => x == null ? "" : x;
+const PRABIERTO = new Set();
+// [clave, etiqueta, escala] escala 100 = se muestra en puntos (0.05 -> 5)
+const PR_COMUN = [["precio_min", "Precio mín. ¢"], ["precio_max", "Precio máx. ¢"], ["seg_min", "Entra desde (seg. que faltan)"], ["seg_max", "Entra hasta (seg. que faltan)"],
+  ["horas_excluidas", "Horas sin operar (ej. 9-15, 20-22)"], ["stop_c", "Stop ¢ bajo la entrada"], ["candado", "Candado: llega a ¢ y vuelve a la entrada"],
+  ["escalones", "Escalones de stop ¢ (ej. 85,95)"], ["trailing_inicio_c", "Stop que sube: empieza en +¢"], ["trailing_paso_c", "…y sube cada ¢"], ["salida_tiempo", "Stop por tiempo (≤50¢ 5-2 min, ≤60¢ últimos 2)"]];
+const PR_TIPO = {modelo: [["ventaja_min", "Ventaja mín. (puntos)", 100]],
+  adelanto: [["ventaja_min", "Ventaja mín. (puntos)", 100], ["ventana_seg", "Mira BTC hace (seg)"], ["mov_min", "Movimiento mín. (puntos)", 100], ["salida_seg", "Giro: mira hace (seg)"], ["giro_min", "Giro mín. (puntos)", 100]]};
+function valPr(s, k, esc_) {
+  if (k === "trailing_inicio_c") return s.trailing ? v(s.trailing.inicio_c) : "";
+  if (k === "trailing_paso_c") return s.trailing ? v(s.trailing.paso_c) : "";
+  if (k === "escalones") return (s.escalones || []).join(", ");
+  if (k === "horas_excluidas") return (s.horas_excluidas || []).map(p => p.join("-")).join(", ");
+  const x = s[k]; return x == null ? "" : (esc_ ? Math.round(x * esc_ * 100) / 100 : x);
+}
+function camposPr(s) {
+  return PR_COMUN.concat(PR_TIPO[s.tipo] || []).map(([k, et, sc]) => k === "salida_tiempo"
+    ? `<label><input type="checkbox" class="p-in" data-k="${k}" ${s[k] ? "checked" : ""}> ${et}</label>`
+    : `<label>${et} <input type="${["escalones", "horas_excluidas"].includes(k) ? "text" : "number"}" class="p-in" data-k="${k}" ${sc ? `data-sc="${sc}" step="0.1"` : 'step="1"'} style="width:${["escalones", "horas_excluidas"].includes(k) ? 120 : 70}px" placeholder="—" value="${esc(String(valPr(s, k, sc)))}"></label>`).join("");
+}
+function leerPr(id) {
+  const tr = document.querySelector(`#ajtabla tr.a-pr[data-for="${id}"]`); const o = {};
+  if (!tr) return o;
+  tr.querySelectorAll(".p-in").forEach(x => { const k = x.dataset.k;
+    if (x.type === "checkbox") o[k] = x.checked;
+    else if (x.dataset.sc && x.value !== "") o[k] = parseFloat(x.value) / parseFloat(x.dataset.sc);
+    else o[k] = x.value; });
+  return o;
+}
 function renderAjustes(d) {
   ajListo = true;
   const u = d.actualizacion;
@@ -458,9 +490,13 @@ function renderAjustes(d) {
     <td><input type="number" class="a-monto" min="1" step="1" value="${v(s.monto)}"></td>
     <td><input type="number" class="a-meta" min="0" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
     <td><input type="number" class="a-stop" min="0" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td>
-    <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>`;
+    <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>
+    <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])}</summary><div class="row" style="flex-wrap:wrap;gap:10px">${camposPr(s)}</div></details></td></tr>`;
   $("ajtabla").innerHTML = h;
   document.querySelectorAll("#ajtabla .a-act").forEach(x => x.addEventListener("change", () => guardar(true)));
+  document.querySelectorAll("#ajtabla input:not(.a-act)").forEach(x => x.addEventListener("input", () => {
+    for (const id of ["ajmsg", "ajmsg2"]) { $(id).textContent = "Cambios sin guardar · toca Guardar"; $(id).className = "note neg"; }
+  }));
   $("ajreal").innerHTML = `
     <div class="row"><label><input type="checkbox" id="r-act" ${r.activado ? "checked" : ""}> <b>Encender dinero real</b></label>
       <span class="note">Usa los montos de abajo, y la meta y el stop de cada estrategia de arriba.</span></div>
@@ -478,18 +514,18 @@ async function guardar(auto) {
   const est = [...document.querySelectorAll("#ajtabla tr[data-id]")].map(tr => ({
     id: tr.dataset.id, activa: tr.querySelector(".a-act").checked,
     monto: tr.querySelector(".a-monto").value, meta_pct: tr.querySelector(".a-meta").value,
-    stop_pct: tr.querySelector(".a-stop").value, max_por_dia: tr.querySelector(".a-max").value }));
+    stop_pct: tr.querySelector(".a-stop").value, max_por_dia: tr.querySelector(".a-max").value, params: leerPr(tr.dataset.id) }));
   const act = $("r-act").checked;
   const actualizaciones = { activado: $("u-act").checked, token: $("u-token").value };
   const real = { activado: act, estrategias: [...document.querySelectorAll(".r-est:checked")].map(x => x.value),
     monto_por_operacion: $("r-monto").value, max_operaciones_dia: $("r-max").value, perdida_max_dia: $("r-perd").value,
     llave_id: $("r-keyid").value, llave_pem: $("r-pem").value };
   if (act && auto !== true && !confirm("Vas a ENCENDER el dinero real. El bot comprará y venderá solo en tu cuenta de Kalshi con $" + real.monto_por_operacion + " por operación. ¿Seguro?")) return;
-  $("ajmsg").textContent = "guardando…";
+  $("ajmsg").textContent = $("ajmsg2").textContent = "guardando…";
   try {
     const r = await (await fetch("/api/ajustes", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({estrategias: est, real, actualizaciones})})).json();
-    $("ajmsg").textContent = r.ok ? (auto === true ? "Estrategia " + "guardada ✓ (encendida/apagada al instante)" : "Guardado ✓") : "No se guardó: " + r.error;
-    $("ajmsg").className = "note " + (r.ok ? "pos" : "neg");
+    const t = r.ok ? (auto === true ? "Estrategia guardada ✓ (encendida/apagada al instante)" : "Guardado ✓ · ya aplica a las operaciones nuevas" + (r.abiertas_actualizadas ? ` y a ${r.abiertas_actualizadas} abierta(s)` : "")) : "No se guardó: " + r.error;
+    for (const id of ["ajmsg", "ajmsg2"]) { $(id).textContent = t; $(id).className = "note " + (r.ok ? "pos" : "neg"); }
     if (r.ok) { ajListo = false; $("r-pem").value = ""; }
   } catch (e) { $("ajmsg").textContent = "No pude hablar con el bot."; }
 }
