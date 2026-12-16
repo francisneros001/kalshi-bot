@@ -492,7 +492,7 @@ function renderAjustes(d) {
     <label>Código de acceso de GitHub (solo si el repositorio es privado) <input type="text" id="u-token" size="30" placeholder="${u.token_puesto ? "ya puesto · escribe - para borrarlo" : "vacío"}"></label></div>`;
   const ests = d.ajustes.estrategias, r = d.real;
   let h = `<tr><th>Estrategia</th><th>Activa</th><th>Monto $</th><th>Meta %</th><th>Stop %</th><th>Máx./día</th></tr>`;
-  for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td><b>${esc(s.nombre)}</b> <button class="sm" title="Borrar estrategia" onclick="borrarEst('${esc(s.id)}')">🗑 Borrar</button>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}</td>
+  for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td><input type="text" class="a-nom" maxlength="80" size="34" style="font-weight:700" title="Toca para cambiar el nombre y luego Guardar" value="${esc(s.nombre)}"> <button class="sm" title="Borrar estrategia" onclick="borrarEst('${esc(s.id)}')">🗑 Borrar</button>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}</td>
     <td><input type="checkbox" class="a-act" ${s.activa ? "checked" : ""}></td>
     <td><input type="number" class="a-monto" min="1" step="1" value="${v(s.monto)}"></td>
     <td><input type="number" class="a-meta" min="0" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
@@ -520,7 +520,7 @@ function renderAjustes(d) {
 }
 async function guardar(auto) {
   const est = [...document.querySelectorAll("#ajtabla tr[data-id]")].map(tr => ({
-    id: tr.dataset.id, activa: tr.querySelector(".a-act").checked,
+    id: tr.dataset.id, activa: tr.querySelector(".a-act").checked, nombre: tr.querySelector(".a-nom").value,
     monto: tr.querySelector(".a-monto").value, meta_pct: tr.querySelector(".a-meta").value,
     stop_pct: tr.querySelector(".a-stop").value, max_por_dia: tr.querySelector(".a-max").value, params: leerPr(tr.dataset.id) }));
   const act = $("r-act").checked;
