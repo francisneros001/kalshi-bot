@@ -127,7 +127,16 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
 #anexo header,#anexo main{padding-left:0;padding-right:0}
 #anexo section{background:var(--card);border-color:var(--line);border-radius:12px}
 #mm .mkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
-#mm .mk{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0e1630}
+#mm .mk{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0e1630}
+#mm .mk>.sw{margin-top:auto;justify-content:center}
+#mm .mk details.mr{font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#111a33}
+#mm .mk details.mr summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:6px;font-weight:700}
+#mm .mk details.mr summary::-webkit-details-marker{display:none}
+#mm .mk details.mr summary::after{content:"Elegir ▾";color:var(--mut);font-weight:600;white-space:nowrap}
+#mm .mk details.mr[open] summary::after{content:"Cerrar ▴"}
+#mm .mk details.mr .lst{max-height:220px;overflow:auto;margin-top:6px;display:grid;gap:2px}
+#mmGrid.grid{grid-template-columns:1fr}
+#mm p.cap.hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #mm .mk.on{border-color:#2f7d55}#mm .mk{cursor:pointer}#mm .mk.sel{outline:2px solid #8fb0ff;outline-offset:1px}#mm .mk svg.sp{width:100%;height:46px;display:block}#mm .mk .top{display:flex;align-items:center;gap:8px}#mm .mk .top b{font-size:16px;flex:1 1 auto}
 #mm .mk input[type=checkbox]{width:20px;height:20px;accent-color:#36c77a}
 #mm .mk .x{min-height:28px;min-width:28px;padding:0 6px;font-size:12px}
@@ -161,8 +170,8 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
   <p class="mut" style="font-size:12px;margin:0">Cada mercado encendido prueba en papel las estrategias encendidas del banco de pruebas (anexo de abajo). Donde no hay precio cada segundo (Plata, S&amp;P 500) solo corren E2 y E4, que miran solo a Kalshi: enciéndelas en el anexo para probarlos. El dinero real solo opera Bitcoin.</p>
  </section>
  <div class="grid" id="mmGrid"></div>
- <div class="card" style="margin-top:14px"><p class="cap" style="display:flex;justify-content:space-between;align-items:center;gap:8px">ESTADÍSTICAS DE HOY · <span class="sidn">modelo de Bitcoin</span> (papel y real)<button class="ib" onclick="resetCuentas('todo')">↺ Empezar de cero</button></p><div class="sts" id="mmStats"></div></div>
- <div class="card" style="margin-top:14px"><p class="cap">HISTORIAL DE HOY · <span class="sidn">modelo de Bitcoin</span> (últimas operaciones)</p><div class="scroll"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Lado</th><th class="n">Entrada</th><th class="n">Salida</th><th>Motivo</th><th class="n">P&amp;L</th></tr></thead><tbody id="mmLog"></tbody></table></div><p class="mut" id="mmEmpty" style="margin:8px 0 0">Aún no hay operaciones de E11 hoy.</p></div>
+ <div class="card" style="margin-top:14px"><p class="cap hd"><span>ESTADÍSTICAS DE HOY · <span class="sidn">modelo de Bitcoin</span> (papel y real)</span><button class="ib" onclick="resetCuentas('todo')">↺ Empezar de cero</button></p><div class="sts" id="mmStats"></div></div>
+ <div class="card" style="margin-top:14px"><p class="cap">HISTORIAL DE HOY · <span class="sidn">modelo de Bitcoin</span> (últimas operaciones)</p><div class="scroll"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Lado</th><th class="n">Entrada</th><th class="n">Salida</th><th>Motivo</th><th class="n">P&amp;L</th></tr></thead><tbody id="mmLog"></tbody></table></div><p class="mut" id="mmEmpty" style="margin:8px 0 0">Aún no hay operaciones de este modelo hoy.</p></div>
  <div class="dlg" id="mmDlg" hidden><div class="card" role="alertdialog" aria-labelledby="mmDT"><p class="cap" style="margin:0" id="mmDT">ENCENDER DINERO REAL</p><p style="margin:0" id="mmDTx"></p><div class="ctl"><button class="b b1" id="mmYes">Sí, encender</button><button class="b b2" id="mmNo">Cancelar</button></div></div></div>
 </div>
 
@@ -903,7 +912,7 @@ window.renderMk = d => {
    <div class="kv"><span>Hoy <b class="num ${m.hoy_pnl > 0 ? "g" : m.hoy_pnl < 0 ? "r" : ""}">${usd(m.hoy_pnl)}</b> (${m.hoy_operaciones} ops${m.hoy_aciertos_pct != null ? " · " + m.hoy_aciertos_pct + "%" : ""})</span>${m.abiertas ? `<span>Abiertas <b>${m.abiertas}</b></span>` : ""}${m.real ? '<span class="tag real" style="font-size:10px;padding:1px 6px">REAL</span>' : ""}</div>
    ${!m.spot ? '<span class="err">Solo E2/E4 (miran solo a Kalshi)</span>' : m.spot === "PAXG-USD" ? '<span class="mut" style="font-size:12px">Precio aproximado (PAXG), se calibra al abrir cada ventana</span>' : ""}
    <svg class="sp" data-sp="${E(m.id)}"></svg>
-   <div style="font-size:13px;margin:6px 0">💰 Dinero real con (puedes marcar varias): <span class="mut">${mrs(m).length ? mrs(m).length + " elegida(s)" : "ninguna"}</span>${opts(m)}</div>
+   <details class="mr" data-mr="${E(m.id)}"${(window.MROPEN || (window.MROPEN = new Set())).has(m.id) ? " open" : ""}><summary><span>💰 Dinero real: <span class="${mrs(m).length ? "g" : "mut"}">${mrs(m).length ? mrs(m).map(id => E(((ES.find(x => x.id === id) || {}).nombre || id).split(" · ")[0])).join(", ") : "ninguna"}</span></span></summary><div class="lst">${opts(m)}</div></details>
    <button class="sw${m.activo ? " on" : ""}" data-p="${E(m.id)}" aria-pressed="${m.activo}"><i></i>${E(m.nombre)} ${m.activo ? "ENCENDIDO" : "APAGADO"}</button></div>`).join("");
   box.querySelectorAll("svg[data-sp]").forEach(sp);
 };
@@ -917,10 +926,11 @@ function sp(svg) {   // mini grafica: Kalshi SÍ % de la ventana actual (verde s
 }
 document.addEventListener("click", e => {
   const c = e.target.closest && e.target.closest("#mkList .mk"); if (!c) return;
-  if (e.target.closest("button,select,input,label,option")) return;
+  if (e.target.closest("button,select,input,label,option,summary,details")) return;
   window.MKSEL = c.dataset.id; document.querySelectorAll("#mkList .mk").forEach(x => x.classList.toggle("sel", x === c));
   if (window.abrirMercado) window.abrirMercado(c.dataset.id);
 });
+document.addEventListener("toggle", e => { const d = e.target; if (!d.matches || !d.matches("details.mr")) return; const S = window.MROPEN || (window.MROPEN = new Set()); d.open ? S.add(d.dataset.mr) : S.delete(d.dataset.mr); }, true);
 document.addEventListener("change", e => { const c = e.target.closest && e.target.closest("[data-sel]"); if (!c) return; c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel); });
 document.addEventListener("change", async e => {
   const s = e.target.closest && e.target.closest("input[data-mrk]"); if (!s) return;
