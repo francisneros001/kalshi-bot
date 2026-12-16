@@ -1,9 +1,9 @@
 {
-  "version": "1.9.8",
-  "nota": "Dinero real: cada mercado puede usar varias estrategias a la vez (casillas en la tarjeta del mercado).",
+  "version": "1.9.9",
+  "nota": "Las graficas guardan sus ultimos 20 minutos en el bot: ya no salen vacias al recargar el panel o tras una actualizacion.",
   "archivos": {
-    "bot.py": "2ed23abfedd636dbeb654be6746ce9d67532c1ac40744cd775f2b84f2024bc9b",
+    "bot.py": "760a3c49e384b4b05eee71d7de50b1a13cf54144e68e3c15d4c282fa3d6843a3",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "d9d15c9ed07effe3156ed35b6d67958c22c4c6ebae52edbaf2d312ceb0a41a4b"
+    "panel.html": "5383d767ad1074684b677942ddad96f4db029c7b6acc96316edece6e628ba492"
   }
 }
