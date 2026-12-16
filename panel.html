@@ -870,7 +870,13 @@ async function tick() {
   finally { BUSY = false; }
 }
 const ax = q("anexo"); if (ax) { try { ax.open = localStorage.getItem("anexoAbierto") === "1"; } catch (e) {} ax.addEventListener("toggle", () => { try { localStorage.setItem("anexoAbierto", ax.open ? "1" : "0"); } catch (e) {} }); }
-tick(); setInterval(tick, 1000);
+(async () => {   // al abrir o recargar el panel, trae del bot los ultimos 20 min para que las graficas no salgan vacias
+  try { const g = await (await fetch("/api/graficas", {cache: "no-store"})).json();
+    for (const [k, arr] of Object.entries(g || {})) { const h = HS[k] || []; const t0 = h.length ? h[0][0] : Infinity; HS[k] = (arr || []).filter(p => p[0] < t0).concat(h); }
+    H = HS[MK] || (HS[MK] = []); } catch (e) {}
+  tick();
+})();
+setInterval(tick, 1000);
 })();
 </script>
 <script>
