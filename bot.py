@@ -480,6 +480,7 @@ class PaperBot:
         self.spot_hist = {"btc": self.btc_hist}
         self.basis = {}                  # mercado -> objetivo / precio de referencia al abrir la ventana (ajusta PAXG al oro)
         self.markets = {}                # ticker -> info para el panel
+        self.graf = {}                   # mercado -> [[ms, precio, kalshi_mitad_si, prob, ticker]] ultimos 20 min (graficas)
         self.strike_seen = {}            # ticker -> BTC al abrir (si Kalshi no da strike)
         self.positions = {}              # id -> posicion abierta
         self.closed = []                 # operaciones cerradas
@@ -699,6 +700,10 @@ class PaperBot:
         self._write_ticks(tick_rows)
         # dinero real: fuera del candado para no frenar el panel
         pend, self._pending_real = self._pending_real, []
+        try:
+            self._graf_muestra()
+        except Exception as e:
+            self.errors.append(f"{dt.datetime.now():%H:%M:%S} graficas: {e}")
         for args in pend:
             try:
                 self.real.entrar(*args)
@@ -723,6 +728,29 @@ class PaperBot:
                 self.real.gestionar()
             except Exception as e:
                 self.real._err(f"gestion: {e}")
+
+    def _graf_muestra(self):
+        """Guarda la historia de las graficas (20 min por mercado) para que no se borren al recargar el panel (16 dic 2026)."""
+        ahora = int(time.time() * 1000)
+        mejor = {}
+        for m in list(self.markets.values()):
+            if (m.get("seg_restantes") or 0) <= 0:
+                continue
+            mid = m.get("mercado") or "btc"
+            if mid not in mejor or m["seg_restantes"] < mejor[mid]["seg_restantes"]:
+                mejor[mid] = m
+        for mid, w in mejor.items():
+            h = self.graf.setdefault(mid, deque())
+            if h and ahora - h[-1][0] < 900:
+                continue
+            spot = w.get("spot")
+            if spot is None and mid == "btc":
+                spot = self.btc
+            yb, ya = w.get("yes_bid"), w.get("yes_ask")
+            h.append([ahora, spot, (yb + ya) / 200.0 if yb is not None and ya is not None else None,
+                      w.get("prob_modelo"), w.get("ticker")])
+            while h and h[0][0] < ahora - 20 * 60000:
+                h.popleft()
 
     def _write_ticks(self, rows):
         if not rows:
@@ -1672,6 +1700,10 @@ class Handler(BaseHTTPRequestHandler):
                     data = f.read()
             except Exception:
                 data = "[]"
+            self._send(200, data, "application/json; charset=utf-8")
+        elif self.path.startswith("/api/graficas"):
+            with LOCK:
+                data = json.dumps({k: list(v) for k, v in BOT.graf.items()})
             self._send(200, data, "application/json; charset=utf-8")
         elif self.path.startswith("/api/estado"):
             self._send(200, json.dumps(BOT.snapshot()), "application/json; charset=utf-8")
