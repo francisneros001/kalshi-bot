@@ -235,6 +235,8 @@ class RealTrader:
             while v <= 99:
                 niv.append(float(v))
                 v += tr.get("paso_c", 5)
+        if estrategia.get("stop_desde_max_c"):
+            pos["stop_max_c"] = float(estrategia["stop_desde_max_c"])   # E6: stop X c bajo el precio mas alto
         if niv:
             pos["niveles"] = sorted(set(niv))
             pos["dist"] = float((tr or {}).get("distancia_c") or 0)   # E1/E3: el stop queda X c bajo el nivel alcanzado
@@ -308,6 +310,7 @@ class RealTrader:
                         del ruta[:-1000]
             if bid is None:
                 continue
+            p["max_bid"] = max(p.get("max_bid") or p["entrada"], bid)
             motivo = None
             piso = p.get("piso")
             dist = float(p.get("dist") or 0)
@@ -315,6 +318,8 @@ class RealTrader:
                 motivo = f"stop que sube (llego a {piso:.0f}c, stop en {piso - dist:.0f}c)"
             elif p.get("stop") and bid <= p["stop"]:
                 motivo = "stop"
+            elif p.get("stop_max_c") and bid <= max(p.get("max_bid") or p["entrada"], p["entrada"]) - p["stop_max_c"]:
+                motivo = f"stop -{p['stop_max_c']:.0f}c del maximo"
             else:
                 for n in p.get("niveles") or []:
                     if bid >= n and (piso or 0) < n:
