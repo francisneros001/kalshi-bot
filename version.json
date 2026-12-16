@@ -1,8 +1,8 @@
 {
-  "version": "1.9.5",
-  "nota": "Nueva E7 Casaguire2: tras un movimiento de más de 10c (caída o subida) en 2 min, compra en contra; stop escalonado cada 2.5c.",
+  "version": "1.9.6",
+  "nota": "E7 Casaguire2 con movimiento mínimo de 25c (el mejor del historial).",
   "archivos": {
-    "bot.py": "49d78280628a210f562a7326f7dd41061a4d0b0dc9382696ecbc46ed3f56cf02",
+    "bot.py": "a6e382e5bb4af5301bd9fd96bd1275c97f25873721687798a22abae1891d04fe",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
     "panel.html": "96c8ab8af4d9a8bb64ef614124b52277657026aaa3882f046719cc68c321d77d"
   }
