@@ -871,7 +871,18 @@ class PaperBot:
         stake = s.get("monto")
         if not stake:
             stake = self.cfg.get("bankroll", 500) * self.cfg.get("tamano_pct", 2) / 100.0
+        ask_cot = ask
         qty = int(float(stake) // (ask / 100.0))
+        # Precio realista para TODAS las estrategias (Francisco, 16 dic 2026): la compra en papel se llena
+        # recorriendo el libro de ordenes real de Kalshi en ese momento, como una orden de verdad.
+        try:
+            f = llenar_compra(libro(tk), side, stake)
+            if not f or not f["qty"] or f["px"] is None:
+                log(f"Sin contratos a la venta en {tk} {side.upper()}: no entra")
+                return
+            ask, qty = f["px"], f["qty"]
+        except Exception as e:
+            self.errors.append(f"{dt.datetime.now():%H:%M:%S} libro de entrada {tk}: {e} (uso el precio cotizado)")
         if qty < 1:
             return
         meta = s.get("meta_pct")
@@ -888,15 +899,14 @@ class PaperBot:
         self.positions[pid] = {
             "id": pid, "estrategia": s["id"], "nombre": s.get("nombre", s["id"]), "ticker": tk,
             "mercado": mk["id"], "mercado_nombre": mk.get("nombre", mk["id"]),
-            "lado": side, "entrada": ask, "contratos": qty, "comision_entrada": fee(qty, ask),
+            "lado": side, "entrada": ask, "entrada_cotizada": ask_cot, "contratos": qty, "comision_entrada": fee(qty, ask),
             "meta": target, "stop": stop, "stop_c": stop_c, "abierta": now_utc().isoformat(), "cierre_mercado": close.isoformat(),
             "dia": today_et(), "prob_modelo": p, "ruta": [], "bid": None, "esperando_resultado": False,
         }
         self.traded.add((s["id"], tk))
-        if s.get("tipo") == "adelanto":
-            self._realista_inicio(pid, tk, side, ask)
+        self._realista_inicio(pid, tk, side, ask, s["id"])   # prueba de retraso y montos: todas las estrategias
         if self.real.activado and mk.get("real") and mk.get("modelo_real") == s["id"]:
-            self._pending_real.append((s, tk, side, ask, close))
+            self._pending_real.append((s, tk, side, ask_cot, close))
         log(f"ABRE #{pid} {s['id']} {tk} {side.upper()} {qty} @ {ask:.0f}c meta {target and round(target)} stop {stop and round(stop)}")
         self._save_state()
 
@@ -1002,11 +1012,25 @@ class PaperBot:
             self._rebote_corte[(pp["estrategia"], pp["ticker"])] = time.time()   # E7: el mismo movimiento no vuelve a disparar
         pos = self.positions.pop(pid)
         qty = pos["contratos"]
+        px_cot = px
+        # Venta realista (16 dic 2026): las ventas a mercado recorren el libro real. El resultado final
+        # (0 o 100) y la meta (orden limite) no cambian. Si el libro no alcanza, lo que falta se cuenta a 1c.
+        if not motivo.startswith("resultado") and motivo != "meta":
+            try:
+                f = llenar_venta(libro(pos["ticker"]), pos["lado"], qty)
+                if f and f["qty"] and f["px"] is not None:
+                    px = round((f["qty"] * f["px"] + (qty - f["qty"]) * 1.0) / qty, 3)
+                else:
+                    px = 1.0
+                fee_out = fee(qty, px)
+            except Exception as e:
+                self.errors.append(f"{dt.datetime.now():%H:%M:%S} libro de salida {pos['ticker']}: {e} (uso el precio cotizado)")
         pnl = qty * (px - pos["entrada"]) / 100.0 - pos["comision_entrada"] - fee_out
         rec = {k: pos.get(k) for k in ("id", "estrategia", "nombre", "ticker", "lado", "entrada",
                                        "contratos", "meta", "stop", "abierta", "dia", "prob_modelo",
                                        "mercado", "mercado_nombre")}
-        rec.update({"salida": px, "motivo": motivo, "cerrada": now_utc().isoformat(),
+        rec.update({"salida": px, "salida_cotizada": px_cot, "entrada_cotizada": pos.get("entrada_cotizada"),
+                    "precio": "realista", "motivo": motivo, "cerrada": now_utc().isoformat(),
                     "comisiones": round(pos["comision_entrada"] + fee_out, 2),
                     "pnl": round(pnl, 2), "gano": pnl > 0, "version": self.upd.version})
         self.closed.append(rec)
@@ -1022,10 +1046,10 @@ class PaperBot:
         anexar_csv(TRADES_CSV, cols, [[rec.get(c) for c in cols]])
         self._save_state()
 
-    # ---------- prueba realista (E11): libro de ordenes, montos y retraso de la orden
-    def _realista_inicio(self, pid, tk, lado, entrada_papel):
+    # ---------- prueba realista (todas las estrategias): libro de ordenes, montos y retraso de la orden
+    def _realista_inicio(self, pid, tk, lado, entrada_papel, sid=None):
         with RLOCK:
-            self.realista_pend[pid] = {"ticker": tk, "lado": lado, "entrada_papel": entrada_papel,
+            self.realista_pend[pid] = {"ticker": tk, "lado": lado, "entrada_papel": entrada_papel, "estrategia": sid,
                                        "abierta": now_utc().isoformat(), "dia": today_et(),
                                        "entrada": None, "listo": threading.Event()}
         threading.Thread(target=self._realista_muestras, args=(pid, "entrada"), daemon=True).start()
@@ -1099,7 +1123,7 @@ class PaperBot:
                 pnl = q * (px_out - e["px"]) / 100.0 - fee(q, e["px"]) - fee_out
                 resultados[f"{m}|{r}"] = {"pnl": round(pnl, 2), "entrada": e["px"], "salida": px_out, "qty": q,
                                           "completo": q >= e["pedido"]}
-        out = {"id": pid, "dia": rec["dia"], "ticker": rec["ticker"], "lado": rec["lado"], "abierta": rec["abierta"],
+        out = {"id": pid, "estrategia": rec.get("estrategia"), "dia": rec["dia"], "ticker": rec["ticker"], "lado": rec["lado"], "abierta": rec["abierta"],
                "cerrada": now_utc().isoformat(), "motivo": cierre["motivo"], "entrada_papel": rec["entrada_papel"],
                "salida_papel": cierre["px"], "pnl_papel": cierre["pnl_papel"], "resultados": resultados}
         with RLOCK:
