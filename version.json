@@ -1,9 +1,9 @@
 {
-  "version": "1.9.1",
-  "nota": "Nueva E6: como E3, pero el stop de 30c se mide desde el precio más alto alcanzado.",
+  "version": "1.9.2",
+  "nota": "Regla para todas las estrategias: si el precio de venta llega a 99c (el tope), vende de inmediato. Editable por estrategia (0 = no).",
   "archivos": {
-    "bot.py": "ea06b0501ee0ac53dabb920726e20091aea2bdbc7fa20ad56c2851ed5f9cc3fb",
-    "real.py": "2c8742e9efa07909af0f6e06aade0943de6db4f0a2c1bade6c874e2005c36a69",
-    "panel.html": "b07029526eacf5097b3148c0732c330a4214e20b4104d17998d92559e10a1556"
+    "bot.py": "483bd860905b15055dfc597a382281240b885102e460fc67c4779c8e9b61f481",
+    "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
+    "panel.html": "496522f71851ffb6e58abdbeb35fff01c80451902bde2a2d8841c01ca7b98a9c"
   }
 }
