@@ -413,7 +413,7 @@ def asegurar_estrategias():
             log("Estrategia nueva agregada: " + ", ".join(n["nombre"] for n in nuevas))
         orden = list(NOMBRES)
         for e in ests:
-            if e["id"] in NOMBRES:
+            if e["id"] in NOMBRES and not e.get("nombre_propio"):   # si lo renombraste en el panel, se respeta
                 nom, desc = NOMBRES[e["id"]]
                 if e.get("nombre") != nom or e.get("descripcion") != desc:
                     e["nombre"], e["descripcion"] = nom, desc
@@ -1415,6 +1415,9 @@ def guardar_ajustes(body):
                 if not s:
                     continue
                 s["activa"] = bool(e.get("activa"))
+                nom = str(e.get("nombre") or "").strip()[:80]
+                if nom and nom != s.get("nombre"):
+                    s["nombre"], s["nombre_propio"] = nom, True
                 s["monto"] = _num(e.get("monto"), 1, 10000, allow_none=True) or s.get("monto") or 10
                 # 0 o vacio = sin meta / sin stop
                 s["meta_pct"] = _num(e.get("meta_pct"), 0, 500, allow_none=True) or None
