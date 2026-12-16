@@ -1356,6 +1356,54 @@ def migrar_modelo_real():
         log(f"No pude migrar el modelo por mercado ({e})")
 
 
+def gestionar_estrategias(body):
+    """Crear (copiando una existente) o borrar estrategias desde el panel."""
+    import re
+    with SAVE_LOCK:
+        try:
+            cfg = load_cfg()
+            ests = cfg.setdefault("estrategias", [])
+            acc = body.get("accion")
+            if acc == "crear":
+                base = next((e for e in ests if e["id"] == body.get("base")), None)
+                if not base:
+                    raise ValueError("elige la estrategia que quieres copiar")
+                nums = [int(m.group(1)) for e in ests for m in [re.match(r"E(\d+)", e.get("nombre", ""))] if m]
+                n = max(nums or [0]) + 1
+                corto = base.get("nombre", base["id"]).split(" \u00b7 ")[0]
+                txt = str(body.get("nombre") or "").strip()[:60] or ("copia de " + corto)
+                nueva = json.loads(json.dumps(base))
+                nueva.update({"id": "e%d_%d" % (n, int(time.time())), "nombre": "E%d \u00b7 %s" % (n, txt),
+                              "descripcion": "Creada desde el panel copiando " + corto + ". Cambia sus parametros en Mas parametros.",
+                              "activa": True})
+                ests.append(nueva)
+                msg = f"{nueva['nombre']} creada (encendida en papel)"
+            elif acc == "borrar":
+                sid = str(body.get("id") or "")
+                s = next((e for e in ests if e["id"] == sid), None)
+                if not s:
+                    raise ValueError("esa estrategia no existe")
+                if BOT and (any(p["estrategia"] == sid for p in BOT.positions.values())
+                            or any(p["estrategia"] == sid for p in BOT.real.positions.values())):
+                    raise ValueError("tiene una operacion abierta; espera a que cierre")
+                ests[:] = [e for e in ests if e["id"] != sid]
+                ret = cfg.setdefault("estrategias_retiradas", [])
+                if sid not in ret:
+                    ret.append(sid)   # para que no vuelva sola
+                sincronizar_real(cfg)
+                msg = f"{s.get('nombre', sid)} borrada (su historial se queda)"
+            else:
+                raise ValueError("accion no valida")
+            guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
+            if BOT:
+                BOT.cfg = cfg
+                BOT.real.update_cfg(cfg)
+            log("Estrategias: " + msg)
+            return {"ok": True, "mensaje": msg}
+        except (ValueError, TypeError) as e:
+            return {"ok": False, "error": str(e)}
+
+
 def guardar_ajustes(body):
     """Guarda en config.json lo que se cambia desde el panel."""
     with SAVE_LOCK:
@@ -1564,7 +1612,7 @@ class Handler(BaseHTTPRequestHandler):
             out = r.probar_conexion()
         elif self.path == "/api/actualizar":
             out = BOT.upd.revisar(instalar=True)
-        elif self.path in ("/api/ajustes", "/api/cerrar", "/api/mercados", "/api/reset"):
+        elif self.path in ("/api/ajustes", "/api/cerrar", "/api/mercados", "/api/reset", "/api/estrategias"):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
@@ -1576,6 +1624,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = guardar_ajustes(body)
             elif self.path == "/api/mercados":
                 out = guardar_mercados(body)
+            elif self.path == "/api/estrategias":
+                out = gestionar_estrategias(body)
             elif self.path == "/api/reset":
                 out = BOT.reset(str(body.get("alcance") or ""), body.get("id"))
             elif body.get("tipo") == "real":
