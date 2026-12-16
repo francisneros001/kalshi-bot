@@ -182,6 +182,11 @@ NUEVAS = [
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True,
      "escalera": [[90, 85], [95, 90]]},
+    # I4 (Francisco, 16 dic 2026): aprobada tras las pruebas de robustez del 11-15 dic (segundo a segundo).
+    {"id": "banco_i4", "nombre": "Banco I4 · Favorito solo de 10 a 7 min, sin meta ni stop",
+     "descripcion": "Favorito 75-85c, entra solo cuando faltan de 10 a 7 min; no vende: espera el resultado. Pruebas 11-15 dic en BTC: +$167.76 en 347 ops, 5 de 5 dias positivos, aguanta precio 1-2c peor. En Oro no gano.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 420, "seg_max": 600,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
