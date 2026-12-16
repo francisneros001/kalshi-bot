@@ -1,8 +1,8 @@
 {
-  "version": "1.9.9",
-  "nota": "Las graficas guardan sus ultimos 20 minutos en el bot: ya no salen vacias al recargar el panel o tras una actualizacion.",
+  "version": "2.0.0",
+  "nota": "Banco de ideas dentro del bot: I6, I6b, I7, I8d, I8a, I9, I9b y las referencias F1 y C5 corren en papel con el libro de ordenes en vivo, en Bitcoin y Oro. Sin dinero real.",
   "archivos": {
-    "bot.py": "760a3c49e384b4b05eee71d7de50b1a13cf54144e68e3c15d4c282fa3d6843a3",
+    "bot.py": "9c1dfbed57345ab7c2b297ddfc96858f9e30e0ac256b25630580e385e71eed76",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
     "panel.html": "5383d767ad1074684b677942ddad96f4db029c7b6acc96316edece6e628ba492"
   }
