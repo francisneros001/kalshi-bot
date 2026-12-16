@@ -1,9 +1,9 @@
 {
-  "version": "1.9.6",
-  "nota": "E7 Casaguire2 con movimiento mínimo de 25c (el mejor del historial).",
+  "version": "1.9.7",
+  "nota": "Precio realista para todas las estrategias: compras y ventas en papel recorren el libro real de Kalshi; prueba de retraso para todas.",
   "archivos": {
-    "bot.py": "a6e382e5bb4af5301bd9fd96bd1275c97f25873721687798a22abae1891d04fe",
+    "bot.py": "c1e003288945013832811e8c817f1989c6fb6dc84249cba78f02a6e252815152",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "96c8ab8af4d9a8bb64ef614124b52277657026aaa3882f046719cc68c321d77d"
+    "panel.html": "13cb83b835906c2d9563ced319d2f66aa3327eda6496ba0b63363a1ef3f77227"
   }
 }
