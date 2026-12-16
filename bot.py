@@ -86,6 +86,11 @@ SIGMA_DEF = {"btc": 0.00008}
 
 # Estrategias nuevas que se agregan solas a config.json (sin tocar tus ajustes de las demas)
 NUEVAS = [
+    {"id": "casaguire2", "nombre": "E7 \u00b7 Casaguire2",
+     "descripcion": "Toda la ventana (desde que faltan 15 min hasta 1 min): si un lado cae mas de 10c en 2 min (o el otro sube 10c), compra el lado que cayo, en contra del movimiento. Stop escalonado cada 2.5c: al subir 2.5c pone el stop en la entrada y lo sube 2.5c cada vez; si se devuelve, vende.",
+     "tipo": "rebote", "activa": True, "precio_min": 3, "precio_max": 90, "seg_min": 60, "seg_max": 900,
+     "caida_min": 10, "ventana_seg": 120, "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
+     "trailing": {"inicio_c": 2.5, "paso_c": 2.5, "distancia_c": 2.5}},
     {"id": "fav_sube5_max30", "nombre": "E6 \u00b7 E1 + stop a -30c del precio mas alto",
      "descripcion": "Igual que E3, pero el stop de 30c se mide desde el precio mas alto que alcanzo (si nunca subio, desde la entrada). Compra a 75, sube a 78: ese stop pasa a 48. Ademas tiene el stop que sube cada 5c de E1.",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
@@ -483,6 +488,7 @@ class PaperBot:
         self._last_real_manage = 0
         self._quotes = {}
         self.lag_hist = {}               # ticker -> deque((t, btc, prob_modelo, mitad_kalshi)) ultimos 2 min (E11)
+        self.hist_q = {}                 # ticker -> deque((t, yes_bid, no_bid)) ultimos 5 min
         self.realista_pend = {}          # prueba realista: operaciones de E11 abiertas que se estan midiendo
         self.realista_cerradas = []
         try:
@@ -665,6 +671,10 @@ class PaperBot:
                               q["no_bid"], q["no_ask"], px, strike,
                               round(p, 4) if p is not None else ""])
             self._quotes[tk] = q
+            hq = self.hist_q.setdefault(tk, deque())     # historia corta de precios para E7 (Casaguire2)
+            hq.append((time.time(), q["yes_bid"], q["no_bid"]))
+            while hq and time.time() - hq[0][0] > 300:
+                hq.popleft()
             if p is not None and q["yes_bid"] is not None and q["yes_ask"] is not None:
                 h = self.lag_hist.setdefault(tk, deque())
                 ts = time.time()
@@ -756,6 +766,23 @@ class PaperBot:
             return None
         return sd
 
+    def _senal_rebote(self, s, tk, q, lo, hi):
+        """E7 Casaguire2: si un lado cae mas de caida_min centavos (o sea, el otro sube) dentro de ventana_seg,
+        compra el lado que cayo (en contra del movimiento)."""
+        h = self.hist_q.get(tk)
+        if not h:
+            return None
+        corte = max(time.time() - s.get("ventana_seg", 120),
+                    getattr(self, "_rebote_corte", {}).get((s["id"], tk), 0))
+        for sd in ("yes", "no"):
+            vals = [r[1 if sd == "yes" else 2] for r in h if r[0] >= corte and r[1 if sd == "yes" else 2] is not None]
+            b, a = q[f"{sd}_bid"], q[f"{sd}_ask"]
+            if len(vals) < 2 or b is None or a is None:
+                continue
+            if max(vals) - b > s.get("caida_min", 10) and lo <= a <= hi:
+                return sd
+        return None
+
     def _giro_adelanto(self, s, tk, lado):
         h = self.lag_hist.get(tk)
         r = self._hace(tk, s.get("salida_seg", 10))
@@ -818,6 +845,8 @@ class PaperBot:
                         break
             elif s["tipo"] == "adelanto":
                 side = self._senal_adelanto(s, tk, q, lo, hi)
+            elif s["tipo"] == "rebote":
+                side = self._senal_rebote(s, tk, q, lo, hi)
             elif s["tipo"] == "modelo":
                 if p is None:
                     continue
@@ -963,6 +992,9 @@ class PaperBot:
                 self._ultimo_cierre = {}
             pp = self.positions[pid]
             self._ultimo_cierre[(pp["estrategia"], pp.get("mercado", "btc"))] = time.time()
+            if not hasattr(self, "_rebote_corte"):
+                self._rebote_corte = {}
+            self._rebote_corte[(pp["estrategia"], pp["ticker"])] = time.time()   # E7: el mismo movimiento no vuelve a disparar
         pos = self.positions.pop(pid)
         qty = pos["contratos"]
         pnl = qty * (px - pos["entrada"]) / 100.0 - pos["comision_entrada"] - fee_out
@@ -1217,7 +1249,7 @@ class PaperBot:
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
-                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "meta_c", "vender_en_c", "stop_desde_max_c", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
+                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "caida_min", "meta_c", "vender_en_c", "stop_desde_max_c", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
                                                                      "ventana_seg", "mov_min", "salida_seg", "giro_min")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
@@ -1272,7 +1304,7 @@ PARAMS = {
     "reentrada": ("bool", 0, 1), "reentrada_seg_min": ("num", 0, 900),
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
     "trailing_inicio_c": ("num", 0, 99), "trailing_paso_c": ("num", 0, 99), "trailing_dist_c": ("num", 0, 99),
-    "ventana_seg": ("num", 1, 120), "mov_min": ("num", 0, 1), "salida_seg": ("num", 1, 120), "giro_min": ("num", 0, 1),
+    "ventana_seg": ("num", 1, 300), "caida_min": ("num", 1, 99), "mov_min": ("num", 0, 1), "salida_seg": ("num", 1, 120), "giro_min": ("num", 0, 1),
 }
 
 
