@@ -1,9 +1,9 @@
 {
-  "version": "1.9.4",
-  "nota": "Crear, borrar y renombrar estrategias desde Ajustes (los nombres que pongas se respetan).",
+  "version": "1.9.5",
+  "nota": "Nueva E7 Casaguire2: tras un movimiento de más de 10c (caída o subida) en 2 min, compra en contra; stop escalonado cada 2.5c.",
   "archivos": {
-    "bot.py": "43755030dfc90423ca4dd2338fa11e77e12e439edbd6cb215b56340b5ba34708",
+    "bot.py": "49d78280628a210f562a7326f7dd41061a4d0b0dc9382696ecbc46ed3f56cf02",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "2272817feb055b9edeea61e661c25099774fe7e9d4dda799dad1e60fcf7f29b6"
+    "panel.html": "96c8ab8af4d9a8bb64ef614124b52277657026aaa3882f046719cc68c321d77d"
   }
 }
