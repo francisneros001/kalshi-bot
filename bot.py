@@ -140,6 +140,48 @@ NUEVAS = [
      "tipo": "adelanto", "activa": True, "precio_min": 30, "precio_max": 80, "seg_min": 120, "seg_max": 780,
      "ventaja_min": 0.05, "ventana_seg": 15, "mov_min": 0.06, "salida_seg": 10, "giro_min": 0.04,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None},
+    # Banco de ideas (Francisco, 16 dic 2026): las ideas I6-I9 y sus referencias F1 y C5 corren aqui, en papel,
+    # con el libro de ordenes en vivo (igual que el bot real), para que las pruebas sean reales. Sin dinero real.
+    # Entrada de todas: favorito 75-85c cuando faltan de 10 a 1 min, $10.
+    {"id": "banco_f1", "nombre": "Banco F1 · Favorito + meta +10%",
+     "descripcion": "Referencia del banco de ideas: favorito 75-85c (faltan 10 a 1 min), vende a +10%; si no llega, espera el resultado.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
+     "meta_pct": 10, "stop_pct": None, "monto": 10, "max_por_dia": None},
+    {"id": "banco_c5", "nombre": "Banco C5 · Favorito sin meta ni stop",
+     "descripcion": "Referencia del banco de ideas: favorito 75-85c (faltan 10 a 1 min) y espera el resultado.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None},
+    {"id": "banco_i6", "nombre": "Banco I6 · Stop por tiempo",
+     "descripcion": "Entrada de C5. Sin stop con mas de 5 min; de 5 a 2 min vende todo si cae a 50c o menos; ultimos 2 min vende todo si cae a 60c o menos.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True},
+    {"id": "banco_i6b", "nombre": "Banco I6b · Stop por tiempo, vende la mitad",
+     "descripcion": "Igual que I6, pero al saltar el stop vende solo la mitad y la otra mitad espera el resultado.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True, "vender_mitad": True},
+    {"id": "banco_i7", "nombre": "Banco I7 · I6 + emergencia -50%",
+     "descripcion": "Igual que I6, y ademas vende todo si cae 50% desde la compra.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
+     "meta_pct": None, "stop_pct": 50, "monto": 10, "max_por_dia": None, "salida_tiempo": True},
+    {"id": "banco_i8d", "nombre": "Banco I8d · I6 + asegura 92c -> compra",
+     "descripcion": "Igual que I6; si el favorito llega a 92c y vuelve al precio de compra, vende todo.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True, "candado": 92},
+    {"id": "banco_i8a", "nombre": "Banco I8a · I6 + asegura 95c -> 85c",
+     "descripcion": "Igual que I6; si el favorito llega a 95c y vuelve a 85c, vende todo.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True,
+     "candado": 95, "candado_piso": 85},
+    {"id": "banco_i9", "nombre": "Banco I9 · I6 + escalera 85/90/95",
+     "descripcion": "Idea de Francisco. Igual que I6; llega a 85c: piso 85c; llega a 90c: piso 90c; llega a 95c: piso 95c. Vende todo si toca el piso (el piso nunca baja y solo cuenta sobre el precio de compra).",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True,
+     "escalera": [[85, 85], [90, 90], [95, 95]]},
+    {"id": "banco_i9b", "nombre": "Banco I9b · I6 + escalera con aire",
+     "descripcion": "Igual que I6; llega a 90c: piso 85c; llega a 95c: piso 90c. Vende todo si toca el piso.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 60, "seg_max": 600,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "salida_tiempo": True,
+     "escalera": [[90, 85], [95, 90]]},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -395,6 +437,13 @@ def asegurar_estrategias():
                     e["activa"] = True
             hechos.append("real_e11_15dic")
             log("Dinero real: E11 (Adelanto) queda como estrategia por defecto; sale cuando BTC se voltea")
+            cambio = True
+        if "banco_ideas_16dic" not in hechos:
+            for mk in cfg.get("mercados") or []:
+                if mk.get("id") == "oro":
+                    mk["activo"] = True      # solo papel: el dinero real de cada mercado no se toca
+            hechos.append("banco_ideas_16dic")
+            log("Banco de ideas: I6-I9, F1 y C5 corren en papel con el libro en vivo en Bitcoin y Oro")
             cambio = True
         if "escalon_85" not in hechos:
             for e in ests:
@@ -985,19 +1034,55 @@ class PaperBot:
                             else "stop -%d%%" % round(100 - 100 * pos["stop"] / pos["entrada"]), fee(pos["contratos"], bid))
             elif bid is not None:
                 s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == pos["estrategia"]), {})
+                if s.get("salida_tiempo") and not pos.get("mitad_vendida"):
+                    quedan = (parse_time(pos["cierre_mercado"]) - now).total_seconds()
+                    motivo_t = None
+                    if 120 < quedan <= 300 and bid <= 50:
+                        motivo_t = "stop por tiempo (<=50c, 5-2 min)"
+                    elif 0 < quedan <= 120 and bid <= 60:
+                        motivo_t = "stop por tiempo (<=60c, ultimos 2 min)"
+                    if motivo_t:
+                        if s.get("vender_mitad") and pos["contratos"] > 1:
+                            self._vender_parte(pid, max(1, int(round(pos["contratos"] * 0.5))), bid, motivo_t + ", vende la mitad")
+                        else:
+                            self._close(pid, bid, motivo_t, fee(pos["contratos"], bid))
+                        continue
                 tope = s.get("candado")
                 if tope:
                     pos["max_bid"] = max(pos.get("max_bid") or 0, bid)
-                    if pos["max_bid"] >= tope and bid <= pos["entrada"]:
-                        self._close(pid, bid, f"candado (llego a {tope:.0f}c y volvio a la entrada)",
+                    piso_c = s.get("candado_piso") or pos["entrada"]
+                    if pos["max_bid"] >= tope and bid <= piso_c:
+                        self._close(pid, bid, f"candado (llego a {tope:.0f}c y volvio a {piso_c:.0f}c)",
                                     fee(pos["contratos"], bid))
                         continue
-                if s.get("salida_tiempo"):
-                    quedan = (parse_time(pos["cierre_mercado"]) - now).total_seconds()
-                    if 120 < quedan <= 300 and bid <= 50:
-                        self._close(pid, bid, "stop por tiempo (<=50c, 5-2 min)", fee(pos["contratos"], bid))
-                    elif 0 < quedan <= 120 and bid <= 60:
-                        self._close(pid, bid, "stop por tiempo (<=60c, ultimos 2 min)", fee(pos["contratos"], bid))
+                esc = s.get("escalera")
+                if esc:
+                    pe = pos.get("piso_escalera")
+                    for trig, fl in esc:
+                        if bid >= trig and fl > pos["entrada"] and (pe is None or fl > pe):
+                            pe = float(fl)
+                    pos["piso_escalera"] = pe
+                    if pe is not None and bid <= pe:
+                        self._close(pid, bid, f"escalera (piso {pe:.0f}c)", fee(pos["contratos"], bid))
+                        continue
+
+    def _vender_parte(self, pid, k, px, motivo):
+        """Vende k contratos de una posicion de papel; el resto sigue abierto y espera el resultado."""
+        pos = self.positions[pid]
+        c = pos["contratos"]
+        if k >= c:
+            self._close(pid, px, motivo, fee(c, px))
+            return
+        nid = str(self.next_id)
+        self.next_id += 1
+        parte = dict(pos)
+        parte.update({"id": nid, "contratos": k, "ruta": list(pos.get("ruta") or []),
+                      "comision_entrada": round(pos["comision_entrada"] * k / c, 2)})
+        pos["contratos"] = c - k
+        pos["comision_entrada"] = round(pos["comision_entrada"] - parte["comision_entrada"], 2)
+        pos["mitad_vendida"] = True
+        self.positions[nid] = parte
+        self._close(nid, px, motivo, fee(k, px))
 
     def cerrar_manual(self, pid):
         with LOCK:
