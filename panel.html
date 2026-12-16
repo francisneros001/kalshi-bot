@@ -460,6 +460,7 @@ const PR_COMUN = [["precio_min", "Precio mín. ¢"], ["precio_max", "Precio máx
   ["horas_excluidas", "Horas sin operar (ej. 9-15, 20-22)"], ["stop_c", "Stop ¢ bajo la entrada"], ["meta_c", "Meta ¢ sobre la entrada"], ["vender_en_c", "Vende si llega a ¢ (tope; 0 = no)"], ["stop_desde_max_c", "Stop ¢ bajo el precio más alto"], ["candado", "Candado: llega a ¢ y vuelve a la entrada"],
   ["escalones", "Escalones de stop ¢ (ej. 85,95)"], ["trailing_inicio_c", "Stop que sube: empieza en +¢"], ["trailing_paso_c", "…y sube cada ¢"], ["trailing_dist_c", "…stop queda ¢ bajo el nivel (0 = en el nivel)"], ["salida_tiempo", "Stop por tiempo (≤50¢ 5-2 min, ≤60¢ últimos 2)"], ["reentrada", "Re-entrar en la misma ventana con la tendencia si sale una señal nueva"], ["reentrada_seg_min", "Re-entrada hasta que falten (seg)"]];
 const PR_TIPO = {modelo: [["ventaja_min", "Ventaja mín. (puntos)", 100]],
+  rebote: [["caida_min", "Movimiento mín. ¢ (caída o subida)"], ["ventana_seg", "…dentro de (seg)"]],
   adelanto: [["ventaja_min", "Ventaja mín. (puntos)", 100], ["ventana_seg", "Mira BTC hace (seg)"], ["mov_min", "Movimiento mín. (puntos)", 100], ["salida_seg", "Giro: mira hace (seg)"], ["giro_min", "Giro mín. (puntos)", 100]]};
 function valPr(s, k, esc_) {
   if (k === "trailing_inicio_c") return s.trailing ? v(s.trailing.inicio_c) : "";
