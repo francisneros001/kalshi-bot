@@ -1,9 +1,9 @@
 {
-  "version": "1.8.9",
-  "nota": "Nuevas pruebas del historial: E4 (favorito 85-89c con 6-8 min + stop -30c) y E5 (favorito 85-89c con 1-2 min + meta +5c). Meta en centavos editable.",
+  "version": "1.9.0",
+  "nota": "Re-entrada en todas las estrategias: si ya entró en la ventana de 15 min y salió, vuelve a entrar con la tendencia cuando hay una señal nueva (hasta que falte 1 min). Editable por estrategia.",
   "archivos": {
-    "bot.py": "a50e9bfc40ac4cedec9713c6869b535656b9333820f0109c47880fa866289444",
+    "bot.py": "9c330c4f9a3507084905a5b69b3fa17e27239e5be519fe0b165200a1e6e1ef83",
     "real.py": "cfc83fe5bc11b1f9f63d05e07e45043b41effc1fdd6a545e7410f45ecd6132be",
-    "panel.html": "4679676dde6ea0d2f9131d74d8dd0c127c9dfd7701739552293e4b35368360de"
+    "panel.html": "7ab1e7be23366359a1b3cfbab4e4cc182489e4f4c0eb10d5d887f7d9443d3139"
   }
 }
