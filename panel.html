@@ -847,7 +847,7 @@ function renderStats(d) {
 function renderRealista(d) {
   const z = d.realista; if (!z || !q("rzTab")) return;
   const h = z.hoy || {}, t = h.tabla || {};
-  q("rzNota").textContent = h.ops ? `${h.ops} operaciones de E11 medidas hoy${z.midiendo ? " (" + z.midiendo + " en curso)" : ""}. Papel normal ($10): ${usd(h.pnl_papel)}. Cada monto compra y vende recorriendo el libro real de Kalshi, con comisiones. "1 s / 2 s tarde" = tu orden llega con ese retraso. Deslizamiento = cuánto más caro entra que el papel normal.` : `Empieza a medir con la próxima operación de E11${z.midiendo ? " (" + z.midiendo + " en curso)" : ""}.`;
+  q("rzNota").textContent = h.ops ? `${h.ops} operaciones medidas hoy (todas las estrategias)${z.midiendo ? " (" + z.midiendo + " en curso)" : ""}. Papel normal ($10): ${usd(h.pnl_papel)}. Cada monto compra y vende recorriendo el libro real de Kalshi, con comisiones. "1 s / 2 s tarde" = tu orden llega con ese retraso. Deslizamiento = cuánto más caro entra que el papel normal.` : `Empieza a medir con la próxima operación${z.midiendo ? " (" + z.midiendo + " en curso)" : ""}.`;
   const cell = x => x && x.ops ? `<td class="n num ${x.pnl >= 0 ? "g" : "r"}">${sg(x.pnl)}<br><small class="mut">${sg(x.pnl / x.ops)}/op · ${x.aciertos_pct}%</small></td>` : `<td class="n mut">—</td>`;
   q("rzTab").innerHTML = (z.tamanos || []).map(m => {
     const x0 = t[m + "|0"] || {};
