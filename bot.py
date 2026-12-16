@@ -86,7 +86,12 @@ SIGMA_DEF = {"btc": 0.00008}
 
 # Estrategias nuevas que se agregan solas a config.json (sin tocar tus ajustes de las demas)
 NUEVAS = [
-    {"id": "casaguire2", "nombre": "E7 \u00b7 Casaguire2",
+    {"id": "casaguire2_25", "nombre": "E7 \u00b7 Casaguire2",
+     "descripcion": "Toda la ventana (desde que faltan 15 min hasta 1 min): si un lado cae o sube mas de 25c en 2 min, compra en contra del movimiento. Stop escalonado cada 2.5c: al subir 2.5c pone el stop en la entrada y lo sube 2.5c cada vez; si se devuelve, vende. 25c fue el mejor punto del historial de un mes.",
+     "tipo": "rebote", "activa": True, "precio_min": 3, "precio_max": 90, "seg_min": 60, "seg_max": 900,
+     "caida_min": 25, "ventana_seg": 120, "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
+     "trailing": {"inicio_c": 2.5, "paso_c": 2.5, "distancia_c": 2.5}},
+    {"id": "casaguire2", "nombre": "E7 \u00b7 Casaguire2 (10c)",
      "descripcion": "Toda la ventana (desde que faltan 15 min hasta 1 min): si un lado cae mas de 10c en 2 min (o el otro sube 10c), compra el lado que cayo, en contra del movimiento. Stop escalonado cada 2.5c: al subir 2.5c pone el stop en la entrada y lo sube 2.5c cada vez; si se devuelve, vende.",
      "tipo": "rebote", "activa": True, "precio_min": 3, "precio_max": 90, "seg_min": 60, "seg_max": 900,
      "caida_min": 10, "ventana_seg": 120, "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
