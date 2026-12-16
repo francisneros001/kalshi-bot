@@ -566,6 +566,23 @@ class PaperBot:
         self.real.update_cfg(self.cfg)
         self.upd = Updater(BASE, log)
         self.upd.update_cfg(self.cfg)
+        self._reset_unico("reset_500_16dic")
+
+    def _reset_unico(self, marca):
+        """Reinicia las cuentas en papel a $500 una sola vez por marca (pedido desde el chat). El dinero real no se toca."""
+        try:
+            cfg = load_cfg()
+            hechos = cfg.setdefault("cambios_aplicados", [])
+            if marca in hechos:
+                return
+            cfg["bankroll"] = 500
+            hechos.append(marca)
+            guardar_seguro(CFG_PATH, json.dumps(cfg, indent=2, ensure_ascii=False))
+            self.cfg = cfg
+            r = self.reset("todo")
+            log(f"Cuentas en papel reiniciadas a $500 ({r.get('archivadas', 0)} operaciones archivadas en datos/archivo_resets.json)")
+        except Exception as e:
+            log(f"No pude reiniciar las cuentas en papel: {e}")
 
     # ---------- persistencia
     def _load_state(self):

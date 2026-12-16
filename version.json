@@ -1,8 +1,8 @@
 {
-  "version": "2.0.1",
-  "nota": "Banco de ideas: agrega I4 (favorito 75-85c solo cuando faltan de 10 a 7 min, sin meta ni stop, espera el resultado), en papel en Bitcoin y Oro. Sin dinero real.",
+  "version": "2.0.2",
+  "nota": "Reset: las cuentas en papel vuelven a $500 al instalar esta version (una sola vez; lo anterior queda archivado en datos/archivo_resets.json). El dinero real no se toca.",
   "archivos": {
-    "bot.py": "40ed558f7e09f4ab5079c33205bad9db800e64f97f68bace29904fccfa45d239",
+    "bot.py": "71ba737c881a9aa1d62ff88892eaadf63836ae5f0224db2eac65f28b64f3dc60",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
     "panel.html": "5383d767ad1074684b677942ddad96f4db029c7b6acc96316edece6e628ba492"
   }
