@@ -905,7 +905,7 @@ class PaperBot:
         }
         self.traded.add((s["id"], tk))
         self._realista_inicio(pid, tk, side, ask, s["id"])   # prueba de retraso y montos: todas las estrategias
-        if self.real.activado and mk.get("real") and mk.get("modelo_real") == s["id"]:
+        if self.real.activado and mk.get("real") and s["id"] in modelos_real(mk):
             self._pending_real.append((s, tk, side, ask_cot, close))
         log(f"ABRE #{pid} {s['id']} {tk} {side.upper()} {qty} @ {ask:.0f}c meta {target and round(target)} stop {stop and round(stop)}")
         self._save_state()
@@ -1246,6 +1246,7 @@ class PaperBot:
             hoy = [c for c in self.closed if c.get("mercado", "btc") == mid and c["dia"] == d]
             out.append({"id": mid, "nombre": mk.get("nombre", mid), "serie": mk.get("serie"), "spot": mk.get("spot"),
                         "activo": bool(mk.get("activo")), "real": bool(mk.get("real")), "modelo_real": mk.get("modelo_real"),
+                        "modelos_real": modelos_real(mk),
                         "precio": self.spot.get(mid),
                         "ventanas": sum(1 for v in self.markets.values() if v.get("mercado") == mid),
                         "abiertas": sum(1 for p in self.positions.values() if p.get("mercado", "btc") == mid),
@@ -1383,16 +1384,25 @@ def aplicar_a_abiertas(s):
     return n
 
 
+def modelos_real(mk):
+    """Estrategias con dinero real en un mercado (varias a la vez desde 16 dic 2026)."""
+    ls = mk.get("modelos_real")
+    if ls is None:
+        ls = [mk["modelo_real"]] if mk.get("modelo_real") else []
+    return [x for x in ls if x]
+
+
 def sincronizar_real(cfg):
-    """Dinero real por mercado: cada mercado elige su modelo (o ninguno). La lista global sale de ahi."""
+    """Dinero real por mercado: cada mercado elige uno o varios modelos (o ninguno). La lista global sale de ahi."""
     ms = cfg.get("mercados") or []
     ids = {s["id"] for s in cfg.get("estrategias", [])}
     for mk in ms:
-        if mk.get("modelo_real") not in ids:
-            mk["modelo_real"] = None
-        mk["real"] = bool(mk.get("modelo_real"))
+        ls = list(dict.fromkeys(x for x in modelos_real(mk) if x in ids))
+        mk["modelos_real"] = ls
+        mk["modelo_real"] = ls[0] if ls else None     # el primero, para lo que todavia mira uno solo
+        mk["real"] = bool(ls)
     rc = cfg.setdefault("real", {})
-    rc["estrategias"] = list(dict.fromkeys(mk["modelo_real"] for mk in ms if mk.get("modelo_real")))
+    rc["estrategias"] = list(dict.fromkeys(x for mk in ms for x in mk["modelos_real"]))
 
 
 def migrar_modelo_real():
@@ -1601,19 +1611,26 @@ def guardar_mercados(body):
                 mk = next((x for x in ms if x["id"] == mid), None)
                 if not mk:
                     raise ValueError("ese mercado no existe")
-                mod = str(body.get("modelo") or "") or None
                 est = {s["id"]: s for s in cfg.get("estrategias", [])}
-                if mod and mod not in est:
-                    raise ValueError("ese modelo no existe")
-                if BOT and any(p.get("ticker", "").split("-")[0] == mk["serie"] for p in BOT.real.positions.values()):
-                    raise ValueError(f"{mk['nombre']} tiene una operacion REAL abierta; espera a que cierre para cambiar el modelo")
-                mk["modelo_real"] = mod
-                if mod:
+                if isinstance(body.get("modelos"), list):      # varias estrategias a la vez (16 dic 2026)
+                    mods = [str(x) for x in body["modelos"] if x]
+                else:
+                    mods = [str(body.get("modelo"))] if body.get("modelo") else []
+                mods = list(dict.fromkeys(mods))
+                for mod in mods:
+                    if mod not in est:
+                        raise ValueError("ese modelo no existe")
+                quitados = set(modelos_real(mk)) - set(mods)
+                if BOT and any(p.get("ticker", "").split("-")[0] == mk["serie"] and p.get("estrategia") in quitados
+                               for p in BOT.real.positions.values()):
+                    raise ValueError(f"{mk['nombre']}: esa estrategia tiene una operacion REAL abierta; espera a que cierre para quitarla")
+                mk["modelos_real"] = mods
+                for mod in mods:
                     est[mod]["activa"] = True     # el modelo tiene que estar corriendo para dar senales
                 sincronizar_real(cfg)
                 BOT.real.update_cfg(cfg)
-                nm = est[mod].get("nombre", mod).split(" \u00b7 ")[0] if mod else "ninguno"
-                msg = f"{mk['nombre']}: dinero real con {nm}" if mod else f"{mk['nombre']}: sin dinero real"
+                nms = ", ".join(est[m].get("nombre", m).split(" \u00b7 ")[0] for m in mods)
+                msg = f"{mk['nombre']}: dinero real con {nms}" if mods else f"{mk['nombre']}: sin dinero real"
             elif acc == "quitar":
                 if "btc" in ids:
                     raise ValueError("Bitcoin no se puede quitar")
