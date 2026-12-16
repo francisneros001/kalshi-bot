@@ -792,7 +792,12 @@ class PaperBot:
             if time.time() - getattr(self, "_ultimo_cierre", {}).get((sid, mid), 0) < 15:
                 continue                     # pausa de 15 s despues de cerrar, para no comprar y vender en el mismo segundo
             if not (s.get("seg_min", 0) <= secs_left <= s.get("seg_max", 900)):
-                continue
+                # re-entrada (15 dic 2026): si ya entro en esta ventana y cerro, puede volver a entrar
+                # con una senal nueva aunque ya haya pasado su horario, hasta que falte reentrada_seg_min
+                ya = (sid, tk) in self.traded
+                if not (ya and s.get("reentrada", True)
+                        and s.get("reentrada_seg_min", 60) <= secs_left <= s.get("seg_max", 900)):
+                    continue
             lim = s.get("max_por_dia")
             if lim and self._count_today(sid) >= lim:
                 continue
@@ -1196,7 +1201,7 @@ class PaperBot:
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
-                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "meta_c", "ventaja_min", "salida_tiempo", "horas_excluidas",
+                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "meta_c", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
                                                                      "ventana_seg", "mov_min", "salida_seg", "giro_min")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
@@ -1248,6 +1253,7 @@ PARAMS = {
     "seg_min": ("num", 0, 900), "seg_max": ("num", 0, 900),
     "stop_c": ("num", 0, 99), "meta_c": ("num", 0, 99), "candado": ("num", 0, 99),
     "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
+    "reentrada": ("bool", 0, 1), "reentrada_seg_min": ("num", 0, 900),
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
     "trailing_inicio_c": ("num", 0, 99), "trailing_paso_c": ("num", 0, 99), "trailing_dist_c": ("num", 0, 99),
     "ventana_seg": ("num", 1, 120), "mov_min": ("num", 0, 1), "salida_seg": ("num", 1, 120), "giro_min": ("num", 0, 1),
