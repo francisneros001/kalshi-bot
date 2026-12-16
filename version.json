@@ -1,9 +1,9 @@
 {
-  "version": "1.9.7",
-  "nota": "Precio realista para todas las estrategias: compras y ventas en papel recorren el libro real de Kalshi; prueba de retraso para todas.",
+  "version": "1.9.8",
+  "nota": "Dinero real: cada mercado puede usar varias estrategias a la vez (casillas en la tarjeta del mercado).",
   "archivos": {
-    "bot.py": "c1e003288945013832811e8c817f1989c6fb6dc84249cba78f02a6e252815152",
+    "bot.py": "2ed23abfedd636dbeb654be6746ce9d67532c1ac40744cd775f2b84f2024bc9b",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "13cb83b835906c2d9563ced319d2f66aa3327eda6496ba0b63363a1ef3f77227"
+    "panel.html": "d9d15c9ed07effe3156ed35b6d67958c22c4c6ebae52edbaf2d312ceb0a41a4b"
   }
 }
