@@ -453,7 +453,7 @@ const PRABIERTO = new Set();
 // [clave, etiqueta, escala] escala 100 = se muestra en puntos (0.05 -> 5)
 const PR_COMUN = [["precio_min", "Precio mín. ¢"], ["precio_max", "Precio máx. ¢"], ["seg_min", "Entra desde (seg. que faltan)"], ["seg_max", "Entra hasta (seg. que faltan)"],
   ["horas_excluidas", "Horas sin operar (ej. 9-15, 20-22)"], ["stop_c", "Stop ¢ bajo la entrada"], ["meta_c", "Meta ¢ sobre la entrada"], ["candado", "Candado: llega a ¢ y vuelve a la entrada"],
-  ["escalones", "Escalones de stop ¢ (ej. 85,95)"], ["trailing_inicio_c", "Stop que sube: empieza en +¢"], ["trailing_paso_c", "…y sube cada ¢"], ["trailing_dist_c", "…stop queda ¢ bajo el nivel (0 = en el nivel)"], ["salida_tiempo", "Stop por tiempo (≤50¢ 5-2 min, ≤60¢ últimos 2)"]];
+  ["escalones", "Escalones de stop ¢ (ej. 85,95)"], ["trailing_inicio_c", "Stop que sube: empieza en +¢"], ["trailing_paso_c", "…y sube cada ¢"], ["trailing_dist_c", "…stop queda ¢ bajo el nivel (0 = en el nivel)"], ["salida_tiempo", "Stop por tiempo (≤50¢ 5-2 min, ≤60¢ últimos 2)"], ["reentrada", "Re-entrar en la misma ventana con la tendencia si sale una señal nueva"], ["reentrada_seg_min", "Re-entrada hasta que falten (seg)"]];
 const PR_TIPO = {modelo: [["ventaja_min", "Ventaja mín. (puntos)", 100]],
   adelanto: [["ventaja_min", "Ventaja mín. (puntos)", 100], ["ventana_seg", "Mira BTC hace (seg)"], ["mov_min", "Movimiento mín. (puntos)", 100], ["salida_seg", "Giro: mira hace (seg)"], ["giro_min", "Giro mín. (puntos)", 100]]};
 function valPr(s, k, esc_) {
@@ -462,11 +462,12 @@ function valPr(s, k, esc_) {
   if (k === "trailing_dist_c") return s.trailing ? v(s.trailing.distancia_c) : "";
   if (k === "escalones") return (s.escalones || []).join(", ");
   if (k === "horas_excluidas") return (s.horas_excluidas || []).map(p => p.join("-")).join(", ");
+  if (k === "reentrada_seg_min") return s[k] == null ? 60 : s[k];
   const x = s[k]; return x == null ? "" : (esc_ ? Math.round(x * esc_ * 100) / 100 : x);
 }
 function camposPr(s) {
-  return PR_COMUN.concat(PR_TIPO[s.tipo] || []).map(([k, et, sc]) => k === "salida_tiempo"
-    ? `<label><input type="checkbox" class="p-in" data-k="${k}" ${s[k] ? "checked" : ""}> ${et}</label>`
+  return PR_COMUN.concat(PR_TIPO[s.tipo] || []).map(([k, et, sc]) => (k === "salida_tiempo" || k === "reentrada")
+    ? `<label><input type="checkbox" class="p-in" data-k="${k}" ${(k === "reentrada" ? s[k] !== false : s[k]) ? "checked" : ""}> ${et}</label>`
     : `<label>${et} <input type="${["escalones", "horas_excluidas"].includes(k) ? "text" : "number"}" class="p-in" data-k="${k}" ${sc ? `data-sc="${sc}" step="0.1"` : 'step="1"'} style="width:${["escalones", "horas_excluidas"].includes(k) ? 120 : 70}px" placeholder="—" value="${esc(String(valPr(s, k, sc)))}"></label>`).join("");
 }
 function leerPr(id) {
