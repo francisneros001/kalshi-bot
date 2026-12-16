@@ -1,8 +1,8 @@
 {
-  "version": "2.0.0",
-  "nota": "Banco de ideas dentro del bot: I6, I6b, I7, I8d, I8a, I9, I9b y las referencias F1 y C5 corren en papel con el libro de ordenes en vivo, en Bitcoin y Oro. Sin dinero real.",
+  "version": "2.0.1",
+  "nota": "Banco de ideas: agrega I4 (favorito 75-85c solo cuando faltan de 10 a 7 min, sin meta ni stop, espera el resultado), en papel en Bitcoin y Oro. Sin dinero real.",
   "archivos": {
-    "bot.py": "9c1dfbed57345ab7c2b297ddfc96858f9e30e0ac256b25630580e385e71eed76",
+    "bot.py": "40ed558f7e09f4ab5079c33205bad9db800e64f97f68bace29904fccfa45d239",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
     "panel.html": "5383d767ad1074684b677942ddad96f4db029c7b6acc96316edece6e628ba492"
   }
