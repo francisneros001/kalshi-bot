@@ -1,9 +1,9 @@
 {
-  "version": "1.9.2",
-  "nota": "Regla para todas las estrategias: si el precio de venta llega a 99c (el tope), vende de inmediato. Editable por estrategia (0 = no).",
+  "version": "1.9.3",
+  "nota": "Crear estrategias (copiando una existente) y borrar estrategias desde Ajustes.",
   "archivos": {
-    "bot.py": "483bd860905b15055dfc597a382281240b885102e460fc67c4779c8e9b61f481",
+    "bot.py": "05702c783f65ecaab94bb9eb34346c6cacc2bf09dbae8a44adeba00e54bcc42a",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "496522f71851ffb6e58abdbeb35fff01c80451902bde2a2d8841c01ca7b98a9c"
+    "panel.html": "23a6c837c202dd40f9bdb3353dfc5509a9cf1790a990a6f4de68e5b67603ac52"
   }
 }
