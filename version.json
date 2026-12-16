@@ -1,9 +1,9 @@
 {
-  "version": "1.9.0",
-  "nota": "Re-entrada en todas las estrategias: si ya entró en la ventana de 15 min y salió, vuelve a entrar con la tendencia cuando hay una señal nueva (hasta que falte 1 min). Editable por estrategia.",
+  "version": "1.9.1",
+  "nota": "Nueva E6: como E3, pero el stop de 30c se mide desde el precio más alto alcanzado.",
   "archivos": {
-    "bot.py": "9c330c4f9a3507084905a5b69b3fa17e27239e5be519fe0b165200a1e6e1ef83",
-    "real.py": "cfc83fe5bc11b1f9f63d05e07e45043b41effc1fdd6a545e7410f45ecd6132be",
-    "panel.html": "7ab1e7be23366359a1b3cfbab4e4cc182489e4f4c0eb10d5d887f7d9443d3139"
+    "bot.py": "ea06b0501ee0ac53dabb920726e20091aea2bdbc7fa20ad56c2851ed5f9cc3fb",
+    "real.py": "2c8742e9efa07909af0f6e06aade0943de6db4f0a2c1bade6c874e2005c36a69",
+    "panel.html": "b07029526eacf5097b3148c0732c330a4214e20b4104d17998d92559e10a1556"
   }
 }
