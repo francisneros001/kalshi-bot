@@ -86,6 +86,11 @@ SIGMA_DEF = {"btc": 0.00008}
 
 # Estrategias nuevas que se agregan solas a config.json (sin tocar tus ajustes de las demas)
 NUEVAS = [
+    {"id": "fav_sube5_max30", "nombre": "E6 \u00b7 E1 + stop a -30c del precio mas alto",
+     "descripcion": "Igual que E3, pero el stop de 30c se mide desde el precio mas alto que alcanzo (si nunca subio, desde la entrada). Compra a 75, sube a 78: ese stop pasa a 48. Ademas tiene el stop que sube cada 5c de E1.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "stop_desde_max_c": 30,
+     "trailing": {"inicio_c": 5, "paso_c": 5, "distancia_c": 5}},
     {"id": "f85_68_stop30", "nombre": "E4 \u00b7 Favorito 85-89c (faltan 6-8 min) + stop -30c",
      "descripcion": "Mejor escenario del historial de un mes (14 nov-15 dic): compra el favorito a 85-89c cuando faltan 6-8 min; vende si baja 30c; si no, espera el resultado. Historico: +$0.09 por operacion de $10.",
      "tipo": "favorito", "activa": True, "precio_min": 85, "precio_max": 89, "seg_min": 360, "seg_max": 480,
@@ -878,6 +883,13 @@ class PaperBot:
             if esc_s.get("tipo") == "adelanto" and bid is not None and self._giro_adelanto(esc_s, tk, pos["lado"]):
                 self._close(pid, bid, "BTC se volteo (giro de tendencia)", fee(pos["contratos"], bid))
                 continue
+            smx = esc_s.get("stop_desde_max_c")
+            if smx and bid is not None:
+                pos["max_bid"] = max(pos.get("max_bid") or pos["entrada"], bid)
+                st = max(pos["max_bid"], pos["entrada"]) - smx
+                if bid <= st:
+                    self._close(pid, bid, f"stop -{smx:.0f}c del maximo ({pos['max_bid']:.0f}c)", fee(pos["contratos"], bid))
+                    continue
             niveles = niveles_stop(esc_s, pos["entrada"])
             if niveles and bid is not None:
                 piso = pos.get("piso")
@@ -1201,7 +1213,7 @@ class PaperBot:
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
-                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "meta_c", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
+                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "meta_c", "stop_desde_max_c", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
                                                                      "ventana_seg", "mov_min", "salida_seg", "giro_min")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
@@ -1251,7 +1263,7 @@ def _num(v, lo, hi, allow_none=False):
 PARAMS = {
     "precio_min": ("num", 1, 99), "precio_max": ("num", 1, 99),
     "seg_min": ("num", 0, 900), "seg_max": ("num", 0, 900),
-    "stop_c": ("num", 0, 99), "meta_c": ("num", 0, 99), "candado": ("num", 0, 99),
+    "stop_c": ("num", 0, 99), "meta_c": ("num", 0, 99), "stop_desde_max_c": ("num", 0, 99), "candado": ("num", 0, 99),
     "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
     "reentrada": ("bool", 0, 1), "reentrada_seg_min": ("num", 0, 900),
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
