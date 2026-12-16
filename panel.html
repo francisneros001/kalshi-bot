@@ -190,6 +190,11 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
       <button class="primary" onclick="guardar()">💾 Guardar cambios de estrategias</button>
       <span class="note" id="ajmsg2"></span>
     </div>
+    <div class="row" style="margin:6px 0 14px;gap:8px;align-items:center;flex-wrap:wrap">
+      <b>＋ Crear estrategia:</b> copiar <select id="ne-base"></select>
+      nombre <input type="text" id="ne-nom" size="28" maxlength="60" placeholder="ej. E2 con stop -20c">
+      <button onclick="crearEst()">Crear</button><span class="note" id="nemsg"></span>
+    </div>
     <p class="note">Monto = dólares por operación. Meta % vacía o 0 = sin meta (sales tú con "Cerrar ahora" o se espera el resultado). Stop % vacío o 0 = sin stop loss. Máx./día vacío = sin límite (prueba las 24 horas). Los cambios aplican a las operaciones nuevas.</p>
     <h2 style="margin-top:16px">Dinero real</h2>
     <div id="ajreal"></div>
@@ -487,7 +492,7 @@ function renderAjustes(d) {
     <label>Código de acceso de GitHub (solo si el repositorio es privado) <input type="text" id="u-token" size="30" placeholder="${u.token_puesto ? "ya puesto · escribe - para borrarlo" : "vacío"}"></label></div>`;
   const ests = d.ajustes.estrategias, r = d.real;
   let h = `<tr><th>Estrategia</th><th>Activa</th><th>Monto $</th><th>Meta %</th><th>Stop %</th><th>Máx./día</th></tr>`;
-  for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td><b>${esc(s.nombre)}</b>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}</td>
+  for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td><b>${esc(s.nombre)}</b> <button class="sm" title="Borrar estrategia" onclick="borrarEst('${esc(s.id)}')">🗑 Borrar</button>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}</td>
     <td><input type="checkbox" class="a-act" ${s.activa ? "checked" : ""}></td>
     <td><input type="number" class="a-monto" min="1" step="1" value="${v(s.monto)}"></td>
     <td><input type="number" class="a-meta" min="0" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
@@ -495,6 +500,7 @@ function renderAjustes(d) {
     <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>
     <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])}</summary><div class="row" style="flex-wrap:wrap;gap:10px">${camposPr(s)}</div></details></td></tr>`;
   $("ajtabla").innerHTML = h;
+  const nb = $("ne-base"); if (nb && document.activeElement !== nb) { const v0 = nb.value; nb.innerHTML = ests.map(s => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join(""); if (v0) nb.value = v0; }
   document.querySelectorAll("#ajtabla .a-act").forEach(x => x.addEventListener("change", () => guardar(true)));
   document.querySelectorAll("#ajtabla input:not(.a-act)").forEach(x => x.addEventListener("input", () => {
     for (const id of ["ajmsg", "ajmsg2"]) { $(id).textContent = "Cambios sin guardar · toca Guardar"; $(id).className = "note neg"; }
@@ -530,6 +536,21 @@ async function guardar(auto) {
     for (const id of ["ajmsg", "ajmsg2"]) { $(id).textContent = t; $(id).className = "note " + (r.ok ? "pos" : "neg"); }
     if (r.ok) { ajListo = false; $("r-pem").value = ""; }
   } catch (e) { $("ajmsg").textContent = "No pude hablar con el bot."; }
+}
+async function crearEst() {
+  const base = $("ne-base").value, nombre = $("ne-nom").value;
+  try { const r = await (await fetch("/api/estrategias", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({accion: "crear", base, nombre})})).json();
+    $("nemsg").textContent = r.ok ? r.mensaje + ". Ajusta sus parámetros abajo y Guarda." : "No se creó: " + r.error; $("nemsg").className = "note " + (r.ok ? "pos" : "neg");
+    if (r.ok) { $("ne-nom").value = ""; ajListo = false; }
+  } catch (e) { $("nemsg").textContent = "No pude hablar con el bot."; }
+}
+async function borrarEst(id) {
+  const n = (AJ[id] && AJ[id].nombre) || id;
+  if (!confirm(`¿Borrar ${n}?\n\nDeja de operar y sale de la lista. Su historial se guarda. Si era el modelo de dinero real de un mercado, ese mercado queda en "Ninguno".`)) return;
+  try { const r = await (await fetch("/api/estrategias", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({accion: "borrar", id})})).json();
+    $("nemsg").textContent = r.ok ? r.mensaje : "No se borró: " + r.error; $("nemsg").className = "note " + (r.ok ? "pos" : "neg");
+    if (r.ok) ajListo = false; else alert("No se borró: " + r.error);
+  } catch (e) { alert("No pude hablar con el bot."); }
 }
 async function resetCuentas(alcance, id) {
   const txt = alcance === "todo"
