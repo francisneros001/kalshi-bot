@@ -880,6 +880,10 @@ class PaperBot:
                     if len(pos["ruta"]) > 1000:
                         pos["ruta"] = pos["ruta"][-1000:]
             esc_s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == pos["estrategia"]), {})
+            venta = esc_s.get("vender_en_c", 99)   # regla para todas (15 dic 2026): si llega al tope, vende ya
+            if venta and bid is not None and bid >= venta:
+                self._close(pid, bid, f"llego a {bid:.0f}c: vende en el tope", fee(pos["contratos"], bid))
+                continue
             if esc_s.get("tipo") == "adelanto" and bid is not None and self._giro_adelanto(esc_s, tk, pos["lado"]):
                 self._close(pid, bid, "BTC se volteo (giro de tendencia)", fee(pos["contratos"], bid))
                 continue
@@ -1213,7 +1217,7 @@ class PaperBot:
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
-                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "meta_c", "stop_desde_max_c", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
+                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "meta_c", "vender_en_c", "stop_desde_max_c", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
                                                                      "ventana_seg", "mov_min", "salida_seg", "giro_min")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
@@ -1263,7 +1267,7 @@ def _num(v, lo, hi, allow_none=False):
 PARAMS = {
     "precio_min": ("num", 1, 99), "precio_max": ("num", 1, 99),
     "seg_min": ("num", 0, 900), "seg_max": ("num", 0, 900),
-    "stop_c": ("num", 0, 99), "meta_c": ("num", 0, 99), "stop_desde_max_c": ("num", 0, 99), "candado": ("num", 0, 99),
+    "stop_c": ("num", 0, 99), "meta_c": ("num", 0, 99), "vender_en_c": ("num", 0, 99), "stop_desde_max_c": ("num", 0, 99), "candado": ("num", 0, 99),
     "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
     "reentrada": ("bool", 0, 1), "reentrada_seg_min": ("num", 0, 900),
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
