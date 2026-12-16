@@ -1,9 +1,9 @@
 {
-  "version": "1.9.3",
-  "nota": "Crear estrategias (copiando una existente) y borrar estrategias desde Ajustes.",
+  "version": "1.9.4",
+  "nota": "Crear, borrar y renombrar estrategias desde Ajustes (los nombres que pongas se respetan).",
   "archivos": {
-    "bot.py": "05702c783f65ecaab94bb9eb34346c6cacc2bf09dbae8a44adeba00e54bcc42a",
+    "bot.py": "43755030dfc90423ca4dd2338fa11e77e12e439edbd6cb215b56340b5ba34708",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "23a6c837c202dd40f9bdb3353dfc5509a9cf1790a990a6f4de68e5b67603ac52"
+    "panel.html": "2272817feb055b9edeea61e661c25099774fe7e9d4dda799dad1e60fcf7f29b6"
   }
 }
