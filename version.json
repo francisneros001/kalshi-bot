@@ -1,9 +1,9 @@
 {
-  "version": "2.0.10",
-  "nota": "Panel: linea punteada en la venta automatica (95c / 97c) en las graficas; el formulario de ajustes se actualiza solo cuando los ajustes cambian desde otro lado, asi al encender/apagar o guardar no se pisan cambios hechos por Claude.",
+  "version": "2.0.11",
+  "nota": "Panel: avisa cuando Kalshi esta en pausa (jueves 3-5 a.m.) y, si no hay ventanas abiertas, deja la grafica de la ultima ventana con sus zonas de entrada mientras espera el resultado.",
   "archivos": {
     "bot.py": "71ba737c881a9aa1d62ff88892eaadf63836ae5f0224db2eac65f28b64f3dc60",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "1378085f514c6532e2520c4200880f95fd50fb1331e4d8a82e003fb3443298f1"
+    "panel.html": "10413a4bdea7fccdcee3e83b44a0a538f68e8eb830984bf5617153fca5e83bea"
   }
 }
