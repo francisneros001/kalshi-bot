@@ -280,6 +280,17 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
 </details>
 <script>
 /* Rangos de compra y venta en las graficas (16 dic 2026) */
+window.ponerStop = async function (tipo, id, valor) {   // stop manual de una posicion (papel o real)
+  try { const r = await (await fetch("/api/stop", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tipo, id, stop: valor})})).json();
+    if (!r.ok) alert("No se puso el stop: " + r.error); } catch (e) { alert("No pude hablar con el bot."); }
+};
+window.stopCtl = function (tipo, p, cls) {   // botones de stop manual junto al de vender
+  if (!p || p.esperando_resultado || p.bid == null) return "";
+  const b = Math.round(p.bid), sm = p.stop_manual, aqui = Math.max(1, b - 1), k = cls || "sm", f = (v, t, x) => `<button type="button" class="${k}" ${x ? "disabled" : ""} onclick="ponerStop('${tipo}','${p.id}',${v})">${t}</button>`;
+  return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">`
+    + (sm ? `<span style="color:#ff8a83;font-weight:800">🛑 Stop ${Math.round(sm)}¢</span>` + f(sm - 1, "▼ 1¢") + f(sm + 1, "▲ 1¢", sm + 1 >= b) + f("null", "✕ Quitar stop") : "")
+    + f(aqui, `🛑 Stop aquí (${aqui}¢)`, sm && sm >= aqui) + `</div>`;
+};
 window.pausaKalshi = function () {   // Kalshi para los jueves de 3:00 a 5:00 a.m. (hora de Nueva York)
   const p = new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", weekday: "short", hour: "numeric", hour12: false}).formatToParts(new Date());
   const wd = (p.find(x => x.type === "weekday") || {}).value, h = +((p.find(x => x.type === "hour") || {}).value);
@@ -317,7 +328,7 @@ window.zonasSVG = function (X, Y, x0, x1, m, ests, poss) {   // X(ms)->px, Y(pro
     g += `<text x="${fin ? Math.min(x1, G.r) - 3 : G.x + 3}" y="${G.y + 11}" text-anchor="${fin ? "end" : "start"}" font-size="10" font-weight="700" fill="${G.col}">${t}</text>`; }
   for (const p of poss || []) {
     const toY = v => p.lado === "no" ? 1 - v / 100 : v / 100, n = nm(p) || p.estrategia || "";
-    for (const [v, col, t] of [[p.entrada, "#ffffff", "Entrada"], [p.meta, "#36c77a", "Meta"], [p.stop, "#e0566b", "Stop"], [p.piso, "#f0b44c", "Stop escalón"]]) {
+    for (const [v, col, t] of [[p.entrada, "#ffffff", "Entrada"], [p.meta, "#36c77a", "Meta"], [p.stop, "#e0566b", "Stop"], [p.piso, "#f0b44c", "Stop escalón"], [p.stop_manual, "#ff6b63", "Stop manual"]]) {
       if (!v) continue; const y = Y(toY(v));
       g += `<line x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="1.5" ${t === "Entrada" ? "" : 'stroke-dasharray="5 3"'} opacity=".9"/><text x="${x1 - 3}" y="${y - 4}" text-anchor="end" font-size="10" font-weight="700" fill="${col}">${n} · ${t} ${Math.round(v)}¢ ${p.lado === "no" ? "NO" : "SÍ"}</text>`;
     }
@@ -373,6 +384,7 @@ function rangeBar(p) {
       ${lbl ? `<text x="${x}" y="${up ? yb-5 : yb+hb+13}" fill="${col}" font-size="10" text-anchor="middle">${lbl}</text>` : ""}`; };
   mark(niveles(p).find(e => !p.piso || e > p.piso), "#7be0a6", "", true);
   mark(p.stop, "#ff6b63", "", false);
+  mark(p.stop_manual, "#ff6b63", "stop " + (p.stop_manual ? Math.round(p.stop_manual) + "¢" : ""), true);
   mark(p.piso, "#f0b44c", "", true);
   mark(p.meta, "#2fbf71", "", true);
   mark(p.entrada, "#ffffff", "entrada " + Math.round(p.entrada) + "¢", false);
@@ -389,7 +401,7 @@ function chart(p) {
   const t0 = pts.length ? pts[0][0] : Date.parse(p.abierta) / 1000;
   const t1 = Math.max(Date.parse(p.cierre_mercado) / 1000, pts.length ? pts[pts.length-1][0] : t0 + 1);
   const vt = (AJ[p.estrategia] || {}).vender_en_c || null;   // venta automatica (95c / 97c)
-  const lv = [p.entrada, p.stop, p.meta, p.piso, vt, niveles(p).find(e => !p.piso || e > p.piso)].filter(v => v != null);
+  const lv = [p.entrada, p.stop, p.meta, p.piso, vt, p.stop_manual, niveles(p).find(e => !p.piso || e > p.piso)].filter(v => v != null);
   let lo = Math.min(...pts.map(q => q[1]), ...lv) - 4, hi = Math.max(...pts.map(q => q[1]), ...lv) + 4;
   lo = Math.max(0, Math.floor(lo / 5) * 5); hi = Math.min(100, Math.ceil(hi / 5) * 5);
   const X = t => L + (t - t0) / ((t1 - t0) || 1) * (W - L - R);
@@ -406,6 +418,7 @@ function chart(p) {
   line(p.stop, "#ff6b63", "stop", true);
   line(p.meta, "#2fbf71", "meta", true);
   line(p.piso, "#f0b44c", "stop", true);
+  if (p.stop_manual) line(p.stop_manual, "#ff6b63", "stop manual", true);
   if (vt) g += `<line x1="${L}" x2="${W-R}" y1="${Y(vt)}" y2="${Y(vt)}" stroke="#5fe39a" stroke-width="1.6" stroke-dasharray="1.5 3" stroke-linecap="round"/><text x="${L+2}" y="${Y(vt)-3}" fill="#5fe39a" font-size="10">vende solo en ${Math.round(vt)}¢</text>`;
   const sig = niveles(p).find(e => !p.piso || e > p.piso);
   if (sig != null) line(sig, "#7be0a6", "próximo stop en", true);
@@ -445,7 +458,7 @@ function posCard(p, o) {
     <div class="prow"><span>Si gana (llega a $1)</span><b class="pos">+$${(p.contratos * (100 - p.entrada) / 100).toFixed(2)}</b></div>
     <div class="prow"><span>Si pierde (llega a $0)</span><b class="neg">−$${costo.toFixed(2)}</b></div>
     <div class="prow"><span>Ventana</span><b>${esc(p.ticker)}</b></div>
-    <div style="margin-top:8px">${o.boton || ""}</div>
+    <div style="margin-top:8px">${o.boton || ""}${window.stopCtl ? window.stopCtl(o.real ? "real" : "papel", p) : ""}</div>
   </div>`;
 }
 
@@ -886,7 +899,7 @@ function posHTML(p, real) {
    <div class="rng" style="background:linear-gradient(90deg,var(--dn) 0 ${x(p.entrada)}%,var(--up) 0)"><b style="left:calc(${x(p.bid ?? p.entrada)}% - 2px)"></b></div>
    <div class="mut" style="display:flex;justify-content:space-between;font-size:12px"><span>0¢</span><span>Entrada ${ct(p.entrada)}</span><span>100¢</span></div>
    <div class="row"><span>Lado</span><b>${lbl(p.lado)} ×${p.contratos}</b></div><div class="row"><span>Venta ahora</span><b class="num">${ct(p.bid)}</b></div>
-   <div class="row"><span>Salida</span><b>${p.piso ? "stop que sube · nivel " + ct(p.piso) : p.stop ? "stop " + ct(p.stop) : "espera el resultado"}</b></div><div class="row"><span>Cierra en</span><b class="num">${p.esperando_resultado ? (window.textoEspera ? window.textoEspera(p) : "esperando resultado") : (left / 60 | 0) + ":" + String(left % 60).padStart(2, "0")}</b></div></div>`;
+   <div class="row"><span>Salida</span><b>${p.stop_manual ? "stop manual " + ct(p.stop_manual) : p.piso ? "stop que sube · nivel " + ct(p.piso) : p.stop ? "stop " + ct(p.stop) : "espera el resultado"}</b></div><div class="row"><span>Cierra en</span><b class="num">${p.esperando_resultado ? (window.textoEspera ? window.textoEspera(p) : "esperando resultado") : (left / 60 | 0) + ":" + String(left % 60).padStart(2, "0")}</b></div>${window.stopCtl ? window.stopCtl(real ? "real" : "papel", p, "ib") : ""}</div>`;
 }
 function badge(d, s, m, rp, pp) {
   const P = rp || pp;
