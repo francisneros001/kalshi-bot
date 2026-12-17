@@ -1,9 +1,9 @@
 {
-  "version": "2.0.4",
-  "nota": "Panel: la seccion Dinero real · en vivo pasa arriba de Estadisticas de hoy, y todas las secciones se pueden plegar o expandir con un clic en su titulo (con botones Plegar todo / Expandir todo).",
+  "version": "2.0.5",
+  "nota": "Panel: Dinero real · en vivo arriba de Estadisticas de hoy, con el saldo de Kalshi y lo real de la sesion; la cuenta de papel va en su propia seccion junto a Resultados por estrategia; todas las secciones se pliegan o expanden con un clic en su titulo.",
   "archivos": {
     "bot.py": "71ba737c881a9aa1d62ff88892eaadf63836ae5f0224db2eac65f28b64f3dc60",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "cefc5b1ef859757c96857d5ccb2ce2b3703b7474f4770a153f833b33841ee220"
+    "panel.html": "9a3bbf7e777557cb4037b90c4aaa6d5b354d3f48a1989b4a46ba792c04fc5038"
   }
 }
