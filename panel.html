@@ -180,6 +180,8 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
  <div class="grid" id="mmGrid"></div>
 <section class="card" id="realsec" style="margin-top:14px" aria-label="Dinero real en vivo">
     <h2>Dinero real · en vivo</h2>
+    <div class="tiles" id="cuentaReal"></div>
+    <p class="note" id="sesnoteReal"></p>
     <div id="real"></div>
     <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
       <button onclick="post('/api/probar')">Probar conexión (solo lee tu saldo)</button>
@@ -211,11 +213,6 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
   <a href="https://kalshi.com/markets/kxbtc15m" target="_blank" rel="noopener">Abrir Kalshi BTC 15 min ↗</a>
 </header>
 <main>
-  <section>
-    <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px">Cuenta y sesión · en vivo <button class="sm" onclick="resetCuentas('todo')">↺ Reiniciar todas las cuentas</button></h2>
-    <div class="tiles" id="cuenta"></div>
-    <p class="note" id="sesnote"></p>
-  </section>
 
   <section>
     <h2>Ajustes (se guardan aquí, sin tocar config.json)</h2>
@@ -242,6 +239,12 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
     </div>
   </section>
 
+
+  <section>
+    <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px">Cuenta de papel · sesión · en vivo <button class="sm" onclick="resetCuentas('todo')">↺ Reiniciar las cuentas de papel</button></h2>
+    <div class="tiles" id="cuenta"></div>
+    <p class="note" id="sesnote"></p>
+  </section>
 
   <section>
     <h2>Resultados por estrategia</h2>
@@ -449,24 +452,26 @@ let ajListo = false;
 const tile = (lbl, val, k) => `<div class="tile"><div class="lbl">${lbl}</div><div class="val ${k || ""}">${val}</div></div>`;
 function renderCuenta(d) {
   const s = d.sesion, r = d.real, rs = r.sesion;
-  let h = "";
+  let hr = "", hp = "";
   if (r.saldo != null) {
     const val = r.saldo + (r.valor_posiciones || 0);
     const gan = r.saldo_inicio != null ? val - r.saldo_inicio : null;
-    h += tile("Kalshi · efectivo disponible", "$" + r.saldo.toFixed(2));
-    if (r.valor_posiciones != null) h += tile("Kalshi · valor en posiciones", "$" + r.valor_posiciones.toFixed(2));
-    if (gan != null) h += tile("Kalshi · cambio en esta sesión", money(gan), cls(gan));
-    h += tile("Real · sesión ganado / perdido", `<span class="pos">${money(rs.ganado)}</span> / <span class="neg">${money(rs.perdido)}</span>`);
+    hr += tile("Kalshi · efectivo disponible", "$" + r.saldo.toFixed(2));
+    if (r.valor_posiciones != null) hr += tile("Kalshi · valor en posiciones", "$" + r.valor_posiciones.toFixed(2));
+    if (gan != null) hr += tile("Kalshi · cambio en esta sesión", money(gan), cls(gan));
+    hr += tile("Real · sesión ganado / perdido", `<span class="pos">${money(rs.ganado)}</span> / <span class="neg">${money(rs.perdido)}</span>`);
   } else {
-    h += tile("Kalshi · saldo", '<span class="mut" style="font-size:13px">pon tu llave para verlo en vivo</span>');
+    hr += tile("Kalshi · saldo", '<span class="mut" style="font-size:13px">pon tu llave para verlo en vivo</span>');
   }
-  h += tile("Papel · cuenta simulada", "$" + s.cuenta_papel.toFixed(2) + ` <span class="note">(inicio $${s.bankroll})</span>`);
-  h += tile("Papel · ganado esta sesión", money(s.ganado), "pos");
-  h += tile("Papel · perdido esta sesión", s.perdido ? money(s.perdido) : "$0.00", s.perdido ? "neg" : "");
-  h += tile("Papel · neto esta sesión", money(s.neto), cls(s.neto));
-  h += tile("Papel · abierto ahora", money(s.abierto), cls(s.abierto));
-  $("cuenta").innerHTML = h;
-  $("sesnote").textContent = "Sesión = desde que abriste el bot a las " + hora(d.inicio) + ` · ${s.operaciones} operaciones en papel` + (r.saldo != null ? `, ${rs.operaciones} reales` : "") + ". El saldo de Kalshi se actualiza cada 15 segundos.";
+  hp += tile("Papel · cuenta simulada", "$" + s.cuenta_papel.toFixed(2) + ` <span class="note">(inicio $${s.bankroll})</span>`);
+  hp += tile("Papel · ganado esta sesión", money(s.ganado), "pos");
+  hp += tile("Papel · perdido esta sesión", s.perdido ? money(s.perdido) : "$0.00", s.perdido ? "neg" : "");
+  hp += tile("Papel · neto esta sesión", money(s.neto), cls(s.neto));
+  hp += tile("Papel · abierto ahora", money(s.abierto), cls(s.abierto));
+  $("cuentaReal").innerHTML = hr;
+  $("cuenta").innerHTML = hp;
+  $("sesnote").textContent = "Sesión = desde que abriste el bot a las " + hora(d.inicio) + ` · ${s.operaciones} operaciones en papel. Sin dinero real.`;
+  $("sesnoteReal").textContent = r.saldo != null ? "Sesión desde las " + hora(d.inicio) + ` · ${rs.operaciones} operaciones reales. El saldo de Kalshi se actualiza cada 15 segundos.` : "";
   $("modepill").textContent = r.activado ? (r.parado ? "REAL PARADO" : "DINERO REAL ACTIVO") : "PAPEL · real apagado";
   $("modepill").className = "pill " + (r.activado && !r.parado ? "bad" : "");
 }
