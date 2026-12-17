@@ -182,6 +182,12 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
     <h2>Dinero real · en vivo</h2>
     <div class="tiles" id="cuentaReal"></div>
     <p class="note" id="sesnoteReal"></p>
+    <h2 style="margin-top:14px">Ajustes de dinero real</h2>
+    <div id="ajreal"></div>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="primary" onclick="guardar()">💾 Guardar ajustes de dinero real</button>
+      <span class="note" id="ajmsg3"></span>
+    </div>
     <div id="real"></div>
     <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
       <button onclick="post('/api/probar')">Probar conexión (solo lee tu saldo)</button>
@@ -227,8 +233,6 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
       <button onclick="crearEst()">Crear</button><span class="note" id="nemsg"></span>
     </div>
     <p class="note">Monto = dólares por operación. Meta % vacía o 0 = sin meta (sales tú con "Cerrar ahora" o se espera el resultado). Stop % vacío o 0 = sin stop loss. Máx./día vacío = sin límite (prueba las 24 horas). Los cambios aplican a las operaciones nuevas.</p>
-    <h2 style="margin-top:16px">Dinero real</h2>
-    <div id="ajreal"></div>
     <h2 style="margin-top:16px">Actualizaciones automáticas</h2>
     <div id="ajupd"></div>
     <div class="row"><span class="note" id="updestado"></span>
@@ -526,7 +530,7 @@ function renderAjustes(d) {
   const nb = $("ne-base"); if (nb && document.activeElement !== nb) { const v0 = nb.value; nb.innerHTML = ests.map(s => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join(""); if (v0) nb.value = v0; }
   document.querySelectorAll("#ajtabla .a-act").forEach(x => x.addEventListener("change", () => guardar(true)));
   document.querySelectorAll("#ajtabla input:not(.a-act)").forEach(x => x.addEventListener("input", () => {
-    for (const id of ["ajmsg", "ajmsg2"]) { $(id).textContent = "Cambios sin guardar · toca Guardar"; $(id).className = "note neg"; }
+    for (const id of ["ajmsg", "ajmsg2", "ajmsg3"]) { $(id).textContent = "Cambios sin guardar · toca Guardar"; $(id).className = "note neg"; }
   }));
   $("ajreal").innerHTML = `
     <div class="row"><label><input type="checkbox" id="r-act" ${r.activado ? "checked" : ""}> <b>Encender dinero real</b></label>
@@ -552,11 +556,11 @@ async function guardar(auto) {
     monto_por_operacion: $("r-monto").value, max_operaciones_dia: $("r-max").value, perdida_max_dia: $("r-perd").value,
     llave_id: $("r-keyid").value, llave_pem: $("r-pem").value };
   if (act && auto !== true && !confirm("Vas a ENCENDER el dinero real. El bot comprará y venderá solo en tu cuenta de Kalshi con $" + real.monto_por_operacion + " por operación. ¿Seguro?")) return;
-  $("ajmsg").textContent = $("ajmsg2").textContent = "guardando…";
+  $("ajmsg").textContent = $("ajmsg2").textContent = $("ajmsg3").textContent = "guardando…";
   try {
     const r = await (await fetch("/api/ajustes", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({estrategias: est, real, actualizaciones})})).json();
     const t = r.ok ? (auto === true ? "Estrategia guardada ✓ (encendida/apagada al instante)" : "Guardado ✓ · ya aplica a las operaciones nuevas" + (r.abiertas_actualizadas ? ` y a ${r.abiertas_actualizadas} abierta(s)` : "")) : "No se guardó: " + r.error;
-    for (const id of ["ajmsg", "ajmsg2"]) { $(id).textContent = t; $(id).className = "note " + (r.ok ? "pos" : "neg"); }
+    for (const id of ["ajmsg", "ajmsg2", "ajmsg3"]) { $(id).textContent = t; $(id).className = "note " + (r.ok ? "pos" : "neg"); }
     if (r.ok) { ajListo = false; $("r-pem").value = ""; }
   } catch (e) { $("ajmsg").textContent = "No pude hablar con el bot."; }
 }
