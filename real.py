@@ -314,8 +314,12 @@ class RealTrader:
             p["max_bid"] = max(p.get("max_bid") or p["entrada"], bid)
             motivo = None
             piso = p.get("piso")
+            if p.get("stop_manual") and bid <= p["stop_manual"]:   # stop puesto a mano desde el panel
+                motivo = f"stop manual en {p['stop_manual']:.0f}c"
             dist = float(p.get("dist") or 0)
-            if piso and (bid <= piso - dist if dist else bid < piso):
+            if motivo:
+                pass
+            elif piso and (bid <= piso - dist if dist else bid < piso):
                 motivo = f"stop que sube (llego a {piso:.0f}c, stop en {piso - dist:.0f}c)"
             elif p.get("stop") and bid <= p["stop"]:
                 motivo = "stop"
@@ -330,6 +334,25 @@ class RealTrader:
             if motivo and time.time() - self._last_sell_try.get(pid, 0) >= 3:
                 self._last_sell_try[pid] = time.time()
                 self.vender_ya(pid, bid, motivo)
+
+    def poner_stop(self, pid, valor):
+        """Stop manual desde el panel para una posicion real. None = quitarlo."""
+        p = self.positions.get(pid)
+        if not p:
+            return {"ok": False, "error": "esa posicion real ya no esta abierta"}
+        if valor in (None, "", 0):
+            p.pop("stop_manual", None)
+        else:
+            try:
+                v = float(valor)
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "stop invalido"}
+            if not 1 <= v <= 99:
+                return {"ok": False, "error": "el stop va de 1 a 99c"}
+            p["stop_manual"] = round(v, 1)
+        self._save()
+        self.log(f"REAL: stop manual {p.get('stop_manual')} en {p['ticker']}")
+        return {"ok": True, "stop": p.get("stop_manual")}
 
     def cerrar_manual(self, pid):
         p = self.positions.get(pid)
