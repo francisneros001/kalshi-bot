@@ -1,9 +1,9 @@
 {
-  "version": "2.1.4",
-  "nota": "Panel: las estrategias se muestran en orden (E-1, E-2, E-3...) en resultados, ajustes y dinero real.",
+  "version": "2.1.5",
+  "nota": "Panel: la lista de Dinero real (por mercado) ya no se redibuja mientras la tocas, asi se pueden marcar las estrategias; las nuevas aparecen solas.",
   "archivos": {
     "bot.py": "99b66e89dfac387040dd663a9faceb638ba8e6fa36c0aa65329ba6da38853d47",
     "real.py": "69f0931cec1519f3e251461a1e827ba5bcdfbe7ec2e9285a0b019afb242fe37d",
-    "panel.html": "2c1b96707a731f770b742f310e5fb1d7b998643125ebfdbe90503e0b9b94ceeb"
+    "panel.html": "22bc5b10b9c25a13de307f08da680494e3e282c8bb4505f1a7427354c843d8b0"
   }
 }
