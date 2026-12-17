@@ -1064,11 +1064,12 @@ async function hacer(body, ok) { try { const x = await api(body); msg(x.ok ? (ok
 window.renderMk = d => {
   L = d.lista_mercados || []; const box = q("mkList"); if (!box) return;
   const fa = document.activeElement; if (fa && box.contains(fa) && fa.matches("input,select")) return;
+  if (Date.now() - (window.MKTOUCH || 0) < 2500) return;   // mientras lo tocas, no se redibuja
   const ES = (d.ajustes && d.ajustes.estrategias) || [];
   const mrs = m => m.modelos_real || (m.modelo_real ? [m.modelo_real] : []);
   const opts = m => ES.map(s => { const ok = m.spot || s.tipo === "favorito", on = mrs(m).includes(s.id);
     return `<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin:2px 0;${ok ? "" : "opacity:.5"}"><input type="checkbox" data-mrk="${E(m.id)}" value="${E(s.id)}"${on ? " checked" : ""}${ok || on ? "" : " disabled"}>${E(s.nombre)}${ok ? "" : " (necesita precio cada seg.)"}</label>`; }).join("");
-  box.innerHTML = L.map(m => `<div class="mk${m.activo ? " on" : ""}${window.MKSEL === m.id ? " sel" : ""}" data-id="${E(m.id)}" title="Toca para abrir su panel completo">
+  const html = L.map(m => `<div class="mk${m.activo ? " on" : ""}${window.MKSEL === m.id ? " sel" : ""}" data-id="${E(m.id)}" title="Toca para abrir su panel completo">
    <div class="top"><input type="checkbox" data-sel="${E(m.id)}" ${SEL.has(m.id) ? "checked" : ""} aria-label="Seleccionar ${E(m.nombre)}"><b>${E(m.nombre)}</b><span class="st${m.activo ? " on" : ""}"><i></i>${m.activo ? "Probando" : "Apagado"}</span>${m.id !== "btc" ? `<button class="ib x" data-q="${E(m.id)}" aria-label="Quitar ${E(m.nombre)}">✕</button>` : ""}</div>
    <div class="kv"><span>${E(m.serie)}</span><span>Precio <b class="num">${m.spot ? fp(m.precio) : "sin precio cada seg."}</b></span><span>Ventanas <b>${m.ventanas}</b></span></div>
    <div class="kv"><span>Hoy <b class="num ${m.hoy_pnl > 0 ? "g" : m.hoy_pnl < 0 ? "r" : ""}">${usd(m.hoy_pnl)}</b> (${m.hoy_operaciones} ops${m.hoy_aciertos_pct != null ? " · " + m.hoy_aciertos_pct + "%" : ""})</span>${m.abiertas ? `<span>Abiertas <b>${m.abiertas}</b></span>` : ""}${m.real ? '<span class="tag real" style="font-size:10px;padding:1px 6px">REAL</span>' : ""}</div>
@@ -1076,6 +1077,15 @@ window.renderMk = d => {
    <svg class="sp" data-sp="${E(m.id)}"></svg>
    <details class="mr" data-mr="${E(m.id)}"${(window.MROPEN || (window.MROPEN = new Set())).has(m.id) ? " open" : ""}><summary><span>💰 Dinero real: <span class="${mrs(m).length ? "g" : "mut"}">${mrs(m).length ? mrs(m).map(id => E(((ES.find(x => x.id === id) || {}).nombre || id).split(" · ")[0])).join(", ") : "ninguna"}</span></span></summary><div class="lst">${opts(m)}</div></details>
    <button class="sw${m.activo ? " on" : ""}" data-p="${E(m.id)}" aria-pressed="${m.activo}"><i></i>${E(m.nombre)} ${m.activo ? "ENCENDIDO" : "APAGADO"}</button></div>`).join("");
+  // no se reconstruye lo que estas tocando: el desplegable de "Dinero real" se conserva si sus opciones no cambiaron (17 dic 2026)
+  const tmp = document.createElement("div"); tmp.innerHTML = html;
+  const ids = el => [...el.children].map(c => c.dataset.id).join("|");
+  if (ids(tmp) !== ids(box)) box.innerHTML = html;
+  else [...tmp.children].forEach((nc, i) => {
+    const oc = box.children[i], od = oc.querySelector("details.mr"), nd = nc.querySelector("details.mr");
+    if (od && nd && od.innerHTML === nd.innerHTML) nd.replaceWith(od);
+    oc.replaceWith(nc);
+  });
   box.querySelectorAll("svg[data-sp]").forEach(sp);
 };
 function sp(svg) {   // mini grafica: Kalshi SÍ % de la ventana actual (verde si va arriba de 50%)
@@ -1092,6 +1102,7 @@ document.addEventListener("click", e => {
   window.MKSEL = c.dataset.id; document.querySelectorAll("#mkList .mk").forEach(x => x.classList.toggle("sel", x === c));
   if (window.abrirMercado) window.abrirMercado(c.dataset.id);
 });
+["pointerdown", "touchstart", "mousedown"].forEach(ev => document.addEventListener(ev, e => { if (e.target.closest && e.target.closest("#mkList details.mr")) window.MKTOUCH = Date.now(); }, true));
 document.addEventListener("toggle", e => { const d = e.target; if (!d.matches || !d.matches("details.mr")) return; const S = window.MROPEN || (window.MROPEN = new Set()); d.open ? S.add(d.dataset.mr) : S.delete(d.dataset.mr); }, true);
 document.addEventListener("change", e => { const c = e.target.closest && e.target.closest("[data-sel]"); if (!c) return; c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel); });
 document.addEventListener("change", async e => {
