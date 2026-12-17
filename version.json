@@ -1,9 +1,9 @@
 {
-  "version": "2.1.3",
-  "nota": "Las estrategias se llaman E-1 Tracker, E-2 Original...; las nuevas siguen la numeracion (E-6...).",
+  "version": "2.1.4",
+  "nota": "Panel: las estrategias se muestran en orden (E-1, E-2, E-3...) en resultados, ajustes y dinero real.",
   "archivos": {
     "bot.py": "99b66e89dfac387040dd663a9faceb638ba8e6fa36c0aa65329ba6da38853d47",
     "real.py": "69f0931cec1519f3e251461a1e827ba5bcdfbe7ec2e9285a0b019afb242fe37d",
-    "panel.html": "2e7979432f7bc90c4aa682ea94b2b8ce604f2c830cd5aaaa5955522374105577"
+    "panel.html": "2c1b96707a731f770b742f310e5fb1d7b998643125ebfdbe90503e0b9b94ceeb"
   }
 }
