@@ -296,6 +296,14 @@ window.zonasSVG = function (X, Y, x0, x1, m, ests, poss) {   // X(ms)->px, Y(pro
       G.x = Math.min(G.x, a); G.r = Math.max(G.r, b); if (!G.n.includes(nm(s))) G.n.push(nm(s));
     }
   }
+  const vts = [...new Set((ests || []).filter(s => s && s.activa && s.vender_en_c).map(s => s.vender_en_c))];
+  const dot = (yv, col, t) => { const y = Y(yv); g += `<line x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="1.6" stroke-dasharray="1.5 3" stroke-linecap="round" opacity=".85"/><text x="${x0 + 3}" y="${y + (yv > .5 ? 11 : -3)}" font-size="10" fill="${col}">${t}</text>`; };
+  if (!(poss || []).length) for (const v of vts) {
+    const n = (ests || []).filter(s => s && s.activa && s.vender_en_c === v).map(nm).join("/");
+    dot(v / 100, "#5fe39a", `${n} vende solo en ${v}¢ (SÍ)`); dot(1 - v / 100, "#ff8a83", `${n} vende solo en ${v}¢ (NO = SÍ ${100 - v}¢)`);
+  }
+  for (const p of poss || []) { const s = (ests || []).find(x => x && x.id === p.estrategia) || (window.AJ0 || {})[p.estrategia]; const v = s && s.vender_en_c;
+    if (v) dot(p.lado === "no" ? 1 - v / 100 : v / 100, "#5fe39a", `${nm(p) || p.estrategia} vende solo en ${v}¢ ${p.lado === "no" ? "NO" : "SÍ"}`); }
   for (const G of Object.values(grupos)) { const t = `${G.n.join("/")} compra ${G.side} ${G.txt}`, fin = x1 - G.x < t.length * 5.6 + 6;
     g += `<text x="${fin ? Math.min(x1, G.r) - 3 : G.x + 3}" y="${G.y + 11}" text-anchor="${fin ? "end" : "start"}" font-size="10" font-weight="700" fill="${G.col}">${t}</text>`; }
   for (const p of poss || []) {
@@ -359,6 +367,8 @@ function rangeBar(p) {
   mark(p.piso, "#f0b44c", "", true);
   mark(p.meta, "#2fbf71", "", true);
   mark(p.entrada, "#ffffff", "entrada " + Math.round(p.entrada) + "¢", false);
+  const vt = (AJ[p.estrategia] || {}).vender_en_c;
+  if (vt) { const x = X(vt); g += `<line x1="${x}" x2="${x}" y1="${yb-4}" y2="${yb+hb+4}" stroke="#5fe39a" stroke-width="2" stroke-dasharray="1.5 2.5" stroke-linecap="round"/><text x="${x}" y="${yb-5}" fill="#5fe39a" font-size="10" text-anchor="middle">vende ${Math.round(vt)}¢</text>`; }
   if (p.bid != null) g += `<circle cx="${X(p.bid)}" cy="${yb+hb/2}" r="7" fill="#fff" stroke="#0f1216" stroke-width="2"/>`;
   g += `<text x="${L}" y="${H-1}" fill="#8b94a3" font-size="9">0¢</text><text x="${W-R}" y="${H-1}" fill="#8b94a3" font-size="9" text-anchor="end">100¢</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">${g}</svg>`;
@@ -369,7 +379,8 @@ function chart(p) {
   const pts = p.ruta || [];
   const t0 = pts.length ? pts[0][0] : Date.parse(p.abierta) / 1000;
   const t1 = Math.max(Date.parse(p.cierre_mercado) / 1000, pts.length ? pts[pts.length-1][0] : t0 + 1);
-  const lv = [p.entrada, p.stop, p.meta, p.piso, niveles(p).find(e => !p.piso || e > p.piso)].filter(v => v != null);
+  const vt = (AJ[p.estrategia] || {}).vender_en_c || null;   // venta automatica (95c / 97c)
+  const lv = [p.entrada, p.stop, p.meta, p.piso, vt, niveles(p).find(e => !p.piso || e > p.piso)].filter(v => v != null);
   let lo = Math.min(...pts.map(q => q[1]), ...lv) - 4, hi = Math.max(...pts.map(q => q[1]), ...lv) + 4;
   lo = Math.max(0, Math.floor(lo / 5) * 5); hi = Math.min(100, Math.ceil(hi / 5) * 5);
   const X = t => L + (t - t0) / ((t1 - t0) || 1) * (W - L - R);
@@ -386,6 +397,7 @@ function chart(p) {
   line(p.stop, "#ff6b63", "stop", true);
   line(p.meta, "#2fbf71", "meta", true);
   line(p.piso, "#f0b44c", "stop", true);
+  if (vt) g += `<line x1="${L}" x2="${W-R}" y1="${Y(vt)}" y2="${Y(vt)}" stroke="#5fe39a" stroke-width="1.6" stroke-dasharray="1.5 3" stroke-linecap="round"/><text x="${L+2}" y="${Y(vt)-3}" fill="#5fe39a" font-size="10">vende solo en ${Math.round(vt)}¢</text>`;
   const sig = niveles(p).find(e => !p.piso || e > p.piso);
   if (sig != null) line(sig, "#7be0a6", "próximo stop en", true);
   if (pts.length > 1) {
