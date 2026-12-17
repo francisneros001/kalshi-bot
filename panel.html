@@ -145,6 +145,14 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
 #mm .mkf label{display:grid;gap:4px;font-size:12px;color:var(--mut)}
 #mm .mkf input{min-height:40px;font-size:15px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#0e1630;color:var(--tx);width:100%}
 [hidden]{display:none!important}
+/* secciones plegables (16 dic 2026) */
+.plg-h{cursor:pointer}
+.plg-i{display:inline-block;width:1.1em;color:var(--mut);transition:transform .15s}
+.plegado>.plg-h .plg-i{transform:rotate(-90deg)}
+.plegado>:not(.plg-h){display:none!important}
+.plegado>.plg-h{margin-bottom:0!important}
+#mm .acc.plegado{gap:0}
+.plg-bar{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}
 </style>
 <div id="mm">
  <div class="mm-h">
@@ -170,6 +178,23 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
   <p class="mut" style="font-size:12px;margin:0">Cada mercado encendido prueba en papel las estrategias encendidas del banco de pruebas (anexo de abajo). Donde no hay precio cada segundo (Plata, S&amp;P 500) solo corren E2 y E4, que miran solo a Kalshi: enciéndelas en el anexo para probarlos. El dinero real solo opera Bitcoin.</p>
  </section>
  <div class="grid" id="mmGrid"></div>
+<section class="card" id="realsec" style="margin-top:14px" aria-label="Dinero real en vivo">
+    <h2>Dinero real · en vivo</h2>
+    <div id="real"></div>
+    <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
+      <button onclick="post('/api/probar')">Probar conexión (solo lee tu saldo)</button>
+      <button id="btnparar" class="danger" onclick="post('/api/parar')">PARAR TODO</button>
+      <button id="btnreanudar" onclick="post('/api/reanudar')">Reanudar</button>
+    </div>
+    <p class="note" id="realmsg"></p>
+    <h2 style="margin-top:14px">Resultados reales por estrategia</h2>
+    <div class="scroll"><table id="realstats"></table></div>
+    <h2 style="margin-top:14px">Posiciones reales abiertas</h2>
+    <div class="grid" id="realopen"></div>
+    <h2 style="margin-top:14px">Operaciones reales cerradas</h2>
+    <div class="scroll"><table id="realclosed"></table></div>
+    <p class="note">P&amp;L real aproximado, sin comisiones. Lo que manda es tu cuenta de Kalshi.</p>
+  </section>
  <div class="card" style="margin-top:14px"><p class="cap hd"><span>ESTADÍSTICAS DE HOY · <span class="sidn">modelo de Bitcoin</span> (papel y real)</span><button class="ib" onclick="resetCuentas('todo')">↺ Empezar de cero</button></p><div class="sts" id="mmStats"></div></div>
  <div class="card" style="margin-top:14px"><p class="cap">HISTORIAL DE HOY · <span class="sidn">modelo de Bitcoin</span> (últimas operaciones)</p><div class="scroll"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Lado</th><th class="n">Entrada</th><th class="n">Salida</th><th>Motivo</th><th class="n">P&amp;L</th></tr></thead><tbody id="mmLog"></tbody></table></div><p class="mut" id="mmEmpty" style="margin:8px 0 0">Aún no hay operaciones de este modelo hoy.</p></div>
  <div class="dlg" id="mmDlg" hidden><div class="card" role="alertdialog" aria-labelledby="mmDT"><p class="cap" style="margin:0" id="mmDT">ENCENDER DINERO REAL</p><p style="margin:0" id="mmDTx"></p><div class="ctl"><button class="b b1" id="mmYes">Sí, encender</button><button class="b b2" id="mmNo">Cancelar</button></div></div></div>
@@ -217,23 +242,6 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
     </div>
   </section>
 
-  <section id="realsec">
-    <h2>Dinero real · en vivo</h2>
-    <div id="real"></div>
-    <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
-      <button onclick="post('/api/probar')">Probar conexión (solo lee tu saldo)</button>
-      <button id="btnparar" class="danger" onclick="post('/api/parar')">PARAR TODO</button>
-      <button id="btnreanudar" onclick="post('/api/reanudar')">Reanudar</button>
-    </div>
-    <p class="note" id="realmsg"></p>
-    <h2 style="margin-top:14px">Resultados reales por estrategia</h2>
-    <div class="scroll"><table id="realstats"></table></div>
-    <h2 style="margin-top:14px">Posiciones reales abiertas</h2>
-    <div class="grid" id="realopen"></div>
-    <h2 style="margin-top:14px">Operaciones reales cerradas</h2>
-    <div class="scroll"><table id="realclosed"></table></div>
-    <p class="note">P&amp;L real aproximado, sin comisiones. Lo que manda es tu cuenta de Kalshi.</p>
-  </section>
 
   <section>
     <h2>Resultados por estrategia</h2>
@@ -878,6 +886,40 @@ async function tick() {
   } catch (e) { q("mmConn").textContent = "sin conexión con el bot"; q("mmConn").className = "tag"; }
   finally { BUSY = false; }
 }
+(function () {   // secciones plegables: clic en el titulo para plegar o expandir; se recuerda en este navegador
+  const cajas = [...document.querySelectorAll('#mm section.card, #mm > div.card, #anexo main > section')];
+  const etiqueta = h => {
+    if (h.matches('.ah,.hd')) return h.firstElementChild;
+    if (getComputedStyle(h).display.includes('flex')) {
+      const s = document.createElement('span');
+      while (h.firstChild && !(h.firstChild.nodeType === 1 && h.firstChild.matches('button,select,input,a'))) s.appendChild(h.firstChild);
+      h.prepend(s); return s;
+    }
+    return h;
+  };
+  const todas = [];
+  cajas.forEach((box, i) => {
+    const h = box.firstElementChild; if (!h) return;
+    const lab = etiqueta(h); if (!lab) return;
+    const key = 'plg:' + (box.id || box.getAttribute('aria-label') || lab.textContent.trim().slice(0, 40) || i);
+    const ic = document.createElement('span'); ic.className = 'plg-i'; ic.textContent = '▾'; lab.prepend(ic);
+    h.classList.add('plg-h'); h.tabIndex = 0; h.setAttribute('role', 'button');
+    const poner = v => { box.classList.toggle('plegado', v); h.setAttribute('aria-expanded', v ? 'false' : 'true'); try { localStorage.setItem(key, v ? '1' : '0'); } catch (e) {} };
+    let ini = false; try { ini = localStorage.getItem(key) === '1'; } catch (e) {}
+    poner(ini);
+    h.addEventListener('click', e => { if (e.target.closest('button,select,input,a,textarea,label')) return; poner(!box.classList.contains('plegado')); });
+    h.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === h) { e.preventDefault(); poner(!box.classList.contains('plegado')); } });
+    todas.push(poner);
+  });
+  const mm = document.querySelector('#mm .mm-h');
+  if (mm && todas.length) {
+    const bar = document.createElement('div'); bar.className = 'plg-bar';
+    bar.innerHTML = '<button class="ib" type="button">▸ Plegar todo</button><button class="ib" type="button">▾ Expandir todo</button>';
+    const [bp, be] = bar.querySelectorAll('button');
+    bp.onclick = () => todas.forEach(f => f(true)); be.onclick = () => todas.forEach(f => f(false));
+    mm.insertAdjacentElement('afterend', bar);
+  }
+})();
 const ax = q("anexo"); if (ax) { try { ax.open = localStorage.getItem("anexoAbierto") === "1"; } catch (e) {} ax.addEventListener("toggle", () => { try { localStorage.setItem("anexoAbierto", ax.open ? "1" : "0"); } catch (e) {} }); }
 (async () => {   // al abrir o recargar el panel, trae del bot los ultimos 20 min para que las graficas no salgan vacias
   try { const g = await (await fetch("/api/graficas", {cache: "no-store"})).json();
