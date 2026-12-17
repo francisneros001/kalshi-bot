@@ -145,6 +145,10 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
 #mm .mkf label{display:grid;gap:4px;font-size:12px;color:var(--mut)}
 #mm .mkf input{min-height:40px;font-size:15px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#0e1630;color:var(--tx);width:100%}
 [hidden]{display:none!important}
+/* tablas que caben en la pantalla (17 dic 2026) */
+td.enom{white-space:normal;min-width:180px;max-width:300px}
+td.enom .note{min-width:0;max-width:none}
+#stats th,#stats td,#closed th,#closed td,#realstats th,#realstats td,#realclosed th,#realclosed td{padding:6px 6px;font-size:13px}
 /* secciones plegables (16 dic 2026) */
 .plg-h{cursor:pointer}
 .plg-i{display:inline-block;width:1.1em;color:var(--mut);transition:transform .15s}
@@ -478,7 +482,7 @@ async function refresh() {
   let h = `<tr><th>Estrategia</th><th>Hoy: op.</th><th>Aciertos</th><th>P&L hoy</th><th>Total: op.</th><th>Aciertos</th><th>Gan. media</th><th>Pérd. media</th><th>P&L total</th><th>Días +</th><th></th></tr>`;
   for (const s of d.estadisticas) {
     const a = s.hoy, b = s.total;
-    h += `<tr><td><b>${esc(s.nombre)}</b>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}<div class="note">${esc(s.estado || "")}</div></td>
+    h += `<tr><td class="enom" title="${esc(s.descripcion || "")}"><b>${esc(s.nombre)}</b><div class="note">${esc(s.estado || "")}</div></td>
       <td>${a.operaciones}</td><td>${a.aciertos_pct ?? "—"}${a.aciertos_pct != null ? "%" : ""}</td><td class="${cls(a.pnl)}">${money(a.pnl)}</td>
       <td>${b.operaciones}</td><td>${b.aciertos_pct ?? "—"}${b.aciertos_pct != null ? "%" : ""}</td>
       <td class="pos">${b.ganancia_media != null ? money(b.ganancia_media) : "—"}</td>
@@ -524,7 +528,7 @@ async function refresh() {
   // cerradas
   h = `<tr><th>#</th><th>Hora</th><th>Estrategia</th><th>Lado</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>Comisiones</th><th>P&L</th></tr>`;
   for (const t of d.cerradas) {
-    h += `<tr><td>${t.id}</td><td>${hora(t.cerrada)}</td><td>${esc(t.estrategia)}</td><td>${lado(t.lado)}</td>
+    h += `<tr><td>${t.id}</td><td>${hora(t.cerrada)}</td><td title="${esc(NOMBRES[t.estrategia] || t.nombre || t.estrategia)}"><b>${esc((NOMBRES[t.estrategia] || t.nombre || t.estrategia).split(" · ")[0])}</b></td><td>${lado(t.lado)}</td>
       <td>${c(t.entrada)}</td><td>${c(t.salida)}</td><td>${esc(t.motivo)}</td><td>$${t.comisiones.toFixed(2)}</td>
       <td class="${cls(t.pnl)}"><b>${money(t.pnl)}</b></td></tr>`;
   }
@@ -754,7 +758,7 @@ function renderReal(r) {
   }).join("") : '<p class="mut">Ninguna posición real abierta.</p>';
 
   let t = `<tr><th>Hora</th><th>Estrategia</th><th>Lado</th><th>Contratos</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>P&L</th></tr>`;
-  for (const x of r.cerradas) t += `<tr><td>${hora(x.cerrada)}</td><td>${esc(x.estrategia)}</td><td>${lado(x.lado)}</td><td>${x.contratos}</td>
+  for (const x of r.cerradas) t += `<tr><td>${hora(x.cerrada)}</td><td title="${esc(NOMBRES[x.estrategia] || x.nombre || x.estrategia)}"><b>${esc((NOMBRES[x.estrategia] || x.nombre || x.estrategia).split(" · ")[0])}</b></td><td>${lado(x.lado)}</td><td>${x.contratos}</td>
     <td>${c(x.entrada)}</td><td>${c(x.salida)}</td><td>${esc(x.motivo)}</td><td class="${cls(x.pnl)}"><b>${money(x.pnl)}</b></td></tr>`;
   $("realclosed").innerHTML = r.cerradas.length ? t : '<tr><td class="mut">Todavía no hay operaciones reales cerradas.</td></tr>';
 }
