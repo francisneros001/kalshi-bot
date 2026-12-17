@@ -248,6 +248,7 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
     <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px">Cuenta de papel · sesión · en vivo <button class="sm" onclick="resetCuentas('todo')">↺ Reiniciar las cuentas de papel</button></h2>
     <div class="tiles" id="cuenta"></div>
     <p class="note" id="sesnote"></p>
+    <div class="row" style="margin-top:8px;gap:8px;align-items:center;flex-wrap:wrap"><label>Cuenta simulada inicial $ <input type="number" id="bk-in" min="1" step="1" style="width:130px"></label><button class="sm" onclick="guardarBank()">Guardar</button><span class="note" id="bk-msg">Solo papel: no cambia cuánto compra cada estrategia.</span></div>
   </section>
 
   <section>
@@ -570,6 +571,7 @@ function renderCuenta(d) {
   hp += tile("Papel · perdido esta sesión", s.perdido ? money(s.perdido) : "$0.00", s.perdido ? "neg" : "");
   hp += tile("Papel · neto esta sesión", money(s.neto), cls(s.neto));
   hp += tile("Papel · abierto ahora", money(s.abierto), cls(s.abierto));
+  const bk = $("bk-in"); if (bk && !bk.value && document.activeElement !== bk) bk.value = s.bankroll;
   $("cuentaReal").innerHTML = hr;
   $("cuenta").innerHTML = hp;
   $("sesnote").textContent = "Sesión = desde que abriste el bot a las " + hora(d.inicio) + ` · ${s.operaciones} operaciones en papel. Sin dinero real.`;
@@ -661,6 +663,12 @@ async function guardar(auto) {
     for (const id of ["ajmsg", "ajmsg2", "ajmsg3"]) { $(id).textContent = t; $(id).className = "note " + (r.ok ? "pos" : "neg"); }
     if (r.ok) { ajListo = false; $("r-pem").value = ""; }
   } catch (e) { $("ajmsg").textContent = "No pude hablar con el bot."; }
+}
+async function guardarBank() {
+  const v = $("bk-in").value; $("bk-msg").textContent = "guardando…";
+  try { const r = await (await fetch("/api/ajustes", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({bankroll: v})})).json();
+    $("bk-msg").textContent = r.ok ? "Guardado ✓" : "No se guardó: " + r.error; $("bk-msg").className = "note " + (r.ok ? "pos" : "neg");
+  } catch (e) { $("bk-msg").textContent = "No pude hablar con el bot."; }
 }
 async function crearEst() {
   const base = $("ne-base").value, nombre = $("ne-nom").value;
