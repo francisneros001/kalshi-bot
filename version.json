@@ -1,9 +1,9 @@
 {
-  "version": "2.0.8",
-  "nota": "Panel: la grafica de Kalshi muestra las zonas donde compraria (SI y NO) y la entrada, meta y stop de la posicion abierta; en Ventanas abiertas ahora cada ventana tiene su grafica con esos detalles; el resumen de hoy muestra solo lo hecho con dinero real, dentro de Dinero real · en vivo.",
+  "version": "2.0.9",
+  "nota": "Panel: linea punteada en el nivel donde cada estrategia vende sola (95c o 97c) en la grafica de la tarjeta, en las de las ventanas abiertas y en las de cada posicion.",
   "archivos": {
     "bot.py": "71ba737c881a9aa1d62ff88892eaadf63836ae5f0224db2eac65f28b64f3dc60",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "5174173013ff04f5faa15aa8bf866652c8be1e5ae726f8dddb354db899a60d64"
+    "panel.html": "2f9d3b230183f5d64c7c61f73a66594bdce94df249dbda2b701406f63acfdcbb"
   }
 }
