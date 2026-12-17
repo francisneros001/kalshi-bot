@@ -1599,12 +1599,12 @@ def gestionar_estrategias(body):
                 base = next((e for e in ests if e["id"] == body.get("base")), None)
                 if not base:
                     raise ValueError("elige la estrategia que quieres copiar")
-                nums = [int(m.group(1)) for e in ests for m in [re.match(r"E(\d+)", e.get("nombre", ""))] if m]
+                nums = [int(m.group(1)) for e in ests for m in [re.match(r"E-?(\d+)", e.get("nombre", ""))] if m]
                 n = max(nums or [0]) + 1
                 corto = base.get("nombre", base["id"]).split(" \u00b7 ")[0]
                 txt = str(body.get("nombre") or "").strip()[:60] or ("copia de " + corto)
                 nueva = json.loads(json.dumps(base))
-                nueva.update({"id": "e%d_%d" % (n, int(time.time())), "nombre": "E%d \u00b7 %s" % (n, txt),
+                nueva.update({"id": "e%d_%d" % (n, int(time.time())), "nombre": "E-%d %s" % (n, txt),
                               "descripcion": "Creada desde el panel copiando " + corto + ". Cambia sus parametros en Mas parametros.",
                               "activa": True})
                 ests.append(nueva)
