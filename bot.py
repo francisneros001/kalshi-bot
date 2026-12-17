@@ -1027,6 +1027,10 @@ class PaperBot:
             if venta and bid is not None and bid >= venta:
                 self._close(pid, bid, f"llego a {bid:.0f}c: vende en el tope", fee(pos["contratos"], bid))
                 continue
+            sm = pos.get("stop_manual")   # stop puesto a mano desde el panel (Francisco, 17 dic 2026)
+            if sm and bid is not None and bid <= sm:
+                self._close(pid, bid, f"stop manual en {sm:.0f}c", fee(pos["contratos"], bid))
+                continue
             if esc_s.get("tipo") == "adelanto" and bid is not None and self._giro_adelanto(esc_s, tk, pos["lado"]):
                 self._close(pid, bid, "BTC se volteo (giro de tendencia)", fee(pos["contratos"], bid))
                 continue
@@ -1105,6 +1109,27 @@ class PaperBot:
         pos["mitad_vendida"] = True
         self.positions[nid] = parte
         self._close(nid, px, motivo, fee(k, px))
+
+    def poner_stop(self, pid, valor):
+        """Stop manual desde el panel: vende si el precio de venta baja a ese nivel. None = quitarlo."""
+        with LOCK:
+            pos = self.positions.get(pid)
+            if not pos:
+                return {"ok": False, "error": "esa posicion ya no esta abierta"}
+            if pos.get("esperando_resultado"):
+                return {"ok": False, "error": "la ventana ya cerro; espera el resultado"}
+            if valor in (None, "", 0):
+                pos.pop("stop_manual", None)
+            else:
+                try:
+                    v = float(valor)
+                except (TypeError, ValueError):
+                    return {"ok": False, "error": "stop invalido"}
+                if not 1 <= v <= 99:
+                    return {"ok": False, "error": "el stop va de 1 a 99c"}
+                pos["stop_manual"] = round(v, 1)
+            self._save_state()
+            return {"ok": True, "stop": pos.get("stop_manual")}
 
     def cerrar_manual(self, pid):
         with LOCK:
@@ -1832,7 +1857,7 @@ class Handler(BaseHTTPRequestHandler):
             out = r.probar_conexion()
         elif self.path == "/api/actualizar":
             out = BOT.upd.revisar(instalar=True)
-        elif self.path in ("/api/ajustes", "/api/cerrar", "/api/mercados", "/api/reset", "/api/estrategias"):
+        elif self.path in ("/api/ajustes", "/api/cerrar", "/api/mercados", "/api/reset", "/api/estrategias", "/api/stop"):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
@@ -1846,6 +1871,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = guardar_mercados(body)
             elif self.path == "/api/estrategias":
                 out = gestionar_estrategias(body)
+            elif self.path == "/api/stop":
+                out = (r.poner_stop if body.get("tipo") == "real" else BOT.poner_stop)(str(body.get("id")), body.get("stop"))
             elif self.path == "/api/reset":
                 out = BOT.reset(str(body.get("alcance") or ""), body.get("id"))
             elif body.get("tipo") == "real":
