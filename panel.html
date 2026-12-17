@@ -511,6 +511,7 @@ async function refresh() {
   const u = d.actualizacion;
   $("ver").textContent = "v" + u.version;
   $("updestado").textContent = `Versión ${u.version} · ${u.estado}` + (u.ultima_revision ? ` · última revisión ${u.ultima_revision}` : "") + (u.repo ? ` · desde ${u.repo}` : "");
+  if (ajListo && !ajSucio && JSON.stringify(d.ajustes.estrategias) !== ajFirma) ajListo = false;   // cambiaron los ajustes desde otro lado: refresca el formulario para no pisarlos al guardar
   if (!ajListo) renderAjustes(d);
 }
 async function post(url) {
@@ -522,7 +523,8 @@ async function post(url) {
   } catch (e) { $("realmsg").textContent = "No pude hablar con el bot."; }
   refresh();
 }
-let ajListo = false;
+let ajListo = false, ajFirma = "", ajSucio = false;   // ajFirma: ajustes que muestra el formulario; ajSucio: hay cambios sin guardar
+document.addEventListener("input", ev => { if (ev.target.closest && ev.target.closest("#ajtabla, #ajreal") && !ev.target.classList.contains("a-act")) ajSucio = true; }, true);
 const tile = (lbl, val, k) => `<div class="tile"><div class="lbl">${lbl}</div><div class="val ${k || ""}">${val}</div></div>`;
 function renderCuenta(d) {
   const s = d.sesion, r = d.real, rs = r.sesion;
@@ -583,7 +585,7 @@ function leerPr(id) {
   return o;
 }
 function renderAjustes(d) {
-  ajListo = true;
+  ajListo = true; ajFirma = JSON.stringify(d.ajustes.estrategias); ajSucio = false;
   const u = d.actualizacion;
   $("ajupd").innerHTML = `<div class="row"><label><input type="checkbox" id="u-act" ${u.activado ? "checked" : ""}> Instalar actualizaciones solas (revisa cada ${u.cada_min} min)</label>
     <label>Código de acceso de GitHub (solo si el repositorio es privado) <input type="text" id="u-token" size="30" placeholder="${u.token_puesto ? "ya puesto · escribe - para borrarlo" : "vacío"}"></label></div>`;
