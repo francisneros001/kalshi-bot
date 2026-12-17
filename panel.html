@@ -285,6 +285,11 @@ td.enom .note{min-width:0;max-width:none}
 </details>
 <script>
 /* Rangos de compra y venta en las graficas (16 dic 2026) */
+window.ordenar = function (d) {   // estrategias en orden E-1, E-2, E-3... en todas las tablas
+  const n = s => { const m = String((s && s.nombre) || "").match(/^E-?(\d+)/); return m ? +m[1] : 9999; };
+  const f = a => { if (Array.isArray(a)) a.sort((x, y) => n(x) - n(y) || String(x.nombre).localeCompare(String(y.nombre))); };
+  if (!d) return d; f(d.estadisticas); f(d.ajustes && d.ajustes.estrategias); f(d.real && d.real.estadisticas); return d;
+};
 window.ponerStop = async function (tipo, id, valor) {   // stop manual de una posicion (papel o real)
   try { const r = await (await fetch("/api/stop", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tipo, id, stop: valor})})).json();
     if (!r.ok) alert("No se puso el stop: " + r.error); } catch (e) { alert("No pude hablar con el bot."); }
@@ -469,7 +474,7 @@ function posCard(p, o) {
 
 async function refresh() {
   let d;
-  try { d = await (await fetch("/api/estado", {cache:"no-store"})).json(); }
+  try { d = await (await fetch("/api/estado", {cache:"no-store"})).json(); if (window.ordenar) window.ordenar(d); }
   catch (e) { $("conn").textContent = "panel sin conexión con el bot"; $("conn").className = "pill bad"; return; }
 
   const age = d.ultimo_ok ? (Date.now() - new Date(d.ultimo_ok)) / 1000 : 999;
@@ -995,7 +1000,7 @@ function renderHead(d) {
 }
 async function tick() {
   if (BUSY) return; BUSY = true;
-  try { const d = await (await fetch("/api/estado", {cache: "no-store"})).json(); D = d; guardarHist(d); elegirSID(d);
+  try { const d = await (await fetch("/api/estado", {cache: "no-store"})).json(); if (window.ordenar) window.ordenar(d); D = d; guardarHist(d); elegirSID(d);
     const m = mercado(d);
     renderHead(d); renderAcc(d); renderBot(d); renderStats(d); if (window.renderMk) window.renderMk(d);
   } catch (e) { q("mmConn").textContent = "sin conexión con el bot"; q("mmConn").className = "tag"; }
