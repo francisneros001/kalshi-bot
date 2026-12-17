@@ -1,8 +1,8 @@
 {
-  "version": "2.1.2",
-  "nota": "Panel: las operaciones cerradas muestran el nombre corto de la estrategia (E6, E3, Tracker...) y la tabla de resultados por estrategia cabe en la pantalla.",
+  "version": "2.1.3",
+  "nota": "Las estrategias se llaman E-1 Tracker, E-2 Original...; las nuevas siguen la numeracion (E-6...).",
   "archivos": {
-    "bot.py": "56bfa459402456e01174fb5a24944e3e7607348162a655fe74729a0b9a80e4d6",
+    "bot.py": "99b66e89dfac387040dd663a9faceb638ba8e6fa36c0aa65329ba6da38853d47",
     "real.py": "69f0931cec1519f3e251461a1e827ba5bcdfbe7ec2e9285a0b019afb242fe37d",
     "panel.html": "2e7979432f7bc90c4aa682ea94b2b8ce604f2c830cd5aaaa5955522374105577"
   }
