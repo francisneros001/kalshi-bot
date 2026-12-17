@@ -1,9 +1,9 @@
 {
-  "version": "2.1.0",
-  "nota": "Stop manual: en cada posicion abierta (papel o real) hay un boton 'Stop aqui' junto a vender que pone el stop 1c bajo el precio de venta actual; se puede subir o bajar de 1 en 1 o quitar, y se ve como linea roja en las graficas.",
+  "version": "2.1.1",
+  "nota": "La cuenta simulada de papel se puede cambiar desde el panel (seccion Cuenta de papel). Solo papel: no cambia el monto por operacion.",
   "archivos": {
-    "bot.py": "b5e835664f4b48ba415fdf47689f259ef1082e1f3ec70c096b81fdff8642052a",
+    "bot.py": "56bfa459402456e01174fb5a24944e3e7607348162a655fe74729a0b9a80e4d6",
     "real.py": "69f0931cec1519f3e251461a1e827ba5bcdfbe7ec2e9285a0b019afb242fe37d",
-    "panel.html": "d452a04c6ce41ca49b6248a22e31e970472b3c39e194eec00e5c2d225ffa07ba"
+    "panel.html": "57506706e0308a5552dc9618ef866dc664cbb3e15568dfd78082c5fbef49b713"
   }
 }
