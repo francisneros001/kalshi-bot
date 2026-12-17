@@ -1,9 +1,9 @@
 {
-  "version": "2.0.3",
-  "nota": "Panel mas ordenado: el menu de dinero real de cada mercado queda plegado (muestra los modelos elegidos), las tarjetas alinean su boton abajo, el bot de Bitcoin ocupa todo el ancho y los titulos ya no se descuadran.",
+  "version": "2.0.4",
+  "nota": "Panel: la seccion Dinero real · en vivo pasa arriba de Estadisticas de hoy, y todas las secciones se pueden plegar o expandir con un clic en su titulo (con botones Plegar todo / Expandir todo).",
   "archivos": {
     "bot.py": "71ba737c881a9aa1d62ff88892eaadf63836ae5f0224db2eac65f28b64f3dc60",
     "real.py": "83cfbf691a6d1fccecc540c55a1aa87da18f0a56545651e3b775c647d6638a17",
-    "panel.html": "d1e2c28ae281efcd6ead99798912fe99518597c2fb5d7b6e70480ef310365d3e"
+    "panel.html": "cefc5b1ef859757c96857d5ccb2ce2b3703b7474f4770a153f833b33841ee220"
   }
 }
