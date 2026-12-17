@@ -1678,6 +1678,8 @@ def guardar_ajustes(body):
                         raise ValueError(f"{s['id']}: precio mínimo mayor que el máximo")
                     if s.get("seg_min") is not None and s.get("seg_max") is not None and s["seg_min"] > s["seg_max"]:
                         raise ValueError(f"{s['id']}: segundos mínimos mayores que los máximos")
+            if "bankroll" in body:   # cuenta simulada de papel, se cambia desde el panel (Francisco, 17 dic 2026)
+                cfg["bankroll"] = _num(body.get("bankroll"), 1, 100000000, allow_none=True) or cfg.get("bankroll", 500)
             ub = body.get("actualizaciones")
             if isinstance(ub, dict):
                 uc = cfg.setdefault("actualizaciones", {})
