@@ -591,12 +591,41 @@ function renderCuenta(d) {
 const v = x => x == null ? "" : x;
 const PRABIERTO = new Set();
 // [clave, etiqueta, escala] escala 100 = se muestra en puntos (0.05 -> 5)
-const PR_COMUN = [["precio_min", "Precio mín. ¢"], ["precio_max", "Precio máx. ¢"], ["seg_min", "Entra desde (seg. que faltan)"], ["seg_max", "Entra hasta (seg. que faltan)"],
-  ["horas_excluidas", "Horas sin operar (ej. 9-15, 20-22)"], ["stop_c", "Stop ¢ bajo la entrada"], ["meta_c", "Meta ¢ sobre la entrada"], ["vender_en_c", "Vende si llega a ¢ (tope; 0 = no)"], ["stop_desde_max_c", "Stop ¢ bajo el precio más alto"], ["candado", "Candado: llega a ¢ y vuelve a la entrada"],
-  ["escalones", "Escalones de stop ¢ (ej. 85,95)"], ["trailing_inicio_c", "Stop que sube: empieza en +¢"], ["trailing_paso_c", "…y sube cada ¢"], ["trailing_dist_c", "…stop queda ¢ bajo el nivel (0 = en el nivel)"], ["salida_tiempo", "Stop por tiempo (≤50¢ 5-2 min, ≤60¢ últimos 2)"], ["reentrada", "Re-entrar en la misma ventana con la tendencia si sale una señal nueva"], ["reentrada_seg_min", "Re-entrada hasta que falten (seg)"]];
-const PR_TIPO = {modelo: [["ventaja_min", "Ventaja mín. (puntos)", 100]],
-  rebote: [["caida_min", "Movimiento mín. ¢ (caída o subida)"], ["ventana_seg", "…dentro de (seg)"]],
-  adelanto: [["ventaja_min", "Ventaja mín. (puntos)", 100], ["ventana_seg", "Mira BTC hace (seg)"], ["mov_min", "Movimiento mín. (puntos)", 100], ["salida_seg", "Giro: mira hace (seg)"], ["giro_min", "Giro mín. (puntos)", 100]]};
+const PR_COMUN = [["precio_min", "Precio mín. para entrar, en ¢ (precio_min)"], ["precio_max", "Precio máx. para entrar, en ¢ (precio_max)"], ["seg_min", "Deja de entrar cuando falten, seg (seg_min)"], ["seg_max", "Solo entra si faltan como máx., seg (seg_max)"],
+  ["horas_excluidas", "Horas sin operar, hora NY (horas_excluidas)"], ["stop_c", "Stop fijo bajo la entrada, ¢ (stop_c)"], ["meta_c", "Meta fija sobre la entrada, ¢ (meta_c)"], ["vender_en_c", "Venta automática si el precio llega a, ¢ (vender_en_c)"], ["stop_desde_max_c", "Stop bajo el precio más alto, ¢ (stop_desde_max_c)"], ["candado", "Candado: llega a ¢ y vuelve, vende (candado)"],
+  ["escalones", "Escalones de stop, ¢ (escalones)"], ["trailing_inicio_c", "Stop que sube: 1.er nivel a +¢ de la entrada (trailing.inicio_c)"], ["trailing_paso_c", "Stop que sube: un nivel cada +¢ (trailing.paso_c)"], ["trailing_dist_c", "Stop que sube: vende ¢ bajo el nivel (trailing.distancia_c)"], ["salida_tiempo", "Stop por tiempo (salida_tiempo)"], ["reentrada", "Permitir re-entrar en la misma ventana (reentrada)"], ["reentrada_seg_min", "Re-entrada solo si faltan, seg (reentrada_seg_min)"]];
+const PR_TIPO = {modelo: [["ventaja_min", "Ventaja mínima del modelo, puntos (ventaja_min)", 100]],
+  rebote: [["caida_min", "Caída o subida mínima, ¢ (caida_min)"], ["ventana_seg", "…medida en estos seg (ventana_seg)"]],
+  adelanto: [["ventaja_min", "Ventaja mínima del modelo, puntos (ventaja_min)", 100], ["ventana_seg", "Compara el modelo con hace, seg (ventana_seg)"], ["mov_min", "Movimiento mínimo del modelo, puntos (mov_min)", 100], ["salida_seg", "Giro: compara con hace, seg (salida_seg)"], ["giro_min", "Giro mínimo en contra, puntos (giro_min)", 100]]};
+// Ayuda de una línea por parámetro: describe lo que el bot hace de verdad con ese valor
+// (v2.2.2, pase de claridad; solo textos: no cambia claves, valores ni el guardado).
+const AYUDAS = {
+  precio_min: "Solo entra si el precio de compra del lado (ask) es al menos esto. Subirlo: entra solo en lados más caros (más favoritos). Bajarlo: acepta lados más baratos.",
+  precio_max: "Solo entra si el ask no pasa de esto. Bajarlo: nunca pagas más por contrato. Subirlo: acepta favoritos más caros, que ganan menos por contrato.",
+  seg_min: "Segundos que faltan para el cierre: por debajo de esto ya no abre operaciones nuevas (salvo re-entrada). Subirlo: se retira antes del cierre. Bajarlo: entra hasta más cerca del final.",
+  seg_max: "Solo entra si faltan como máximo estos segundos (900 = desde que abre la ventana de 15 min). Bajarlo: entra más tarde, ya avanzada la ventana. Subirlo: puede entrar desde antes.",
+  horas_excluidas: "Rangos de hora de Nueva York en que NO abre operaciones; ej. «9-15» bloquea de 9:00 a 15:00. Vacío: opera a toda hora.",
+  stop_c: "Vende si el precio de venta (bid) cae estos ¢ bajo tu entrada (entras a 80 y stop 30: vende a 50). Si está puesto, manda sobre el Stop %. Vacío: sin este stop.",
+  meta_c: "Vende si el bid sube estos ¢ sobre tu entrada (entras a 80 y meta 5: vende a 85; tope 99¢). Si está puesta, manda sobre la Meta %. Vacío: sin esta meta.",
+  vender_en_c: "Si el bid toca este precio, vende todo enseguida al precio real del libro, sin esperar meta ni resultado. 0 = apagada; 99 = solo en el tope. Bajarlo: asegura la venta antes.",
+  stop_desde_max_c: "El bot recuerda el bid más alto desde que entraste; si el bid cae estos ¢ bajo ese máximo (o bajo la entrada si nunca subió), vende. Subirlo: aguanta caídas más grandes antes de salir.",
+  candado: "Si el bid llega a este precio y después vuelve al precio de entrada (o al piso del candado, si la estrategia trae uno), vende todo en vez de esperar el resultado. Vacío o 0: sin candado.",
+  escalones: "Precios separados por comas, ej. «85, 95»: cuando el bid alcanza un escalón, el stop sube a ese nivel y vende si el bid baja de él. El stop solo sube, nunca baja.",
+  trailing_inicio_c: "Primer nivel del stop que sube: entrada + estos ¢ (entras a 75 con 5: nivel en 80; si el bid lo alcanza, el stop queda en 80). Más alto: el stop arranca más tarde.",
+  trailing_paso_c: "Cada cuántos ¢ se crea el siguiente nivel del stop que sube (80, 85, 90… con paso 5). Paso más chico: el stop persigue el precio más de cerca.",
+  trailing_dist_c: "Distancia bajo el nivel alcanzado para vender: con 0 vende en cuanto el bid baja del nivel; con 5 aguanta hasta 5¢ por debajo. Más distancia: menos salidas por ruido.",
+  salida_tiempo: "Marcada: cuando faltan de 5 a 2 min vende todo si el bid cae a 50¢ o menos; en los últimos 2 min vende si cae a 60¢ o menos. Si la estrategia es de «vende la mitad», vende solo la mitad.",
+  reentrada: "Marcada: si la estrategia ya operó en esta ventana y cerró, puede volver a entrar con una señal nueva aunque ya haya pasado su horario de entrada, hasta el límite de segundos de abajo.",
+  reentrada_seg_min: "La re-entrada solo vale si faltan al menos estos segundos para el cierre (si no se pone, 60).",
+  ventaja_min: "Solo entra si la probabilidad del modelo supera al precio en al menos estos puntos (5 puntos = 0.05) y compra el lado con mayor ventaja. Subirla: menos operaciones, más selectivas. Bajarla: más operaciones, con más ruido.",
+  caida_min: "Compra el lado que cayó (en contra del movimiento) si su bid bajó más de estos ¢ dentro de la ventana de abajo, con el precio dentro del rango de entrada. Subirlo: solo reacciona a caídas grandes.",
+  "rebote:ventana_seg": "Segundos hacia atrás en los que se mide la caída o subida del bid.",
+  "adelanto:ventana_seg": "Compara la probabilidad del modelo de ahora con la de hace estos segundos para detectar el adelanto.",
+  mov_min: "El modelo debe haberse movido al menos estos puntos en la ventana, y Kalshi debe haber reflejado menos de la mitad de ese movimiento; si no, no hay señal de adelanto.",
+  salida_seg: "La salida por giro compara la probabilidad del modelo de ahora con la de hace estos segundos.",
+  giro_min: "Si la probabilidad del modelo se mueve en contra de tu posición al menos estos puntos dentro de la ventana de giro, vende: BTC se volteó."
+};
+const ayPr = (s, k) => { const t = AYUDAS[s.tipo + ":" + k] || AYUDAS[k]; return t ? ` <span class="note">${t}</span>` : ""; };
 function valPr(s, k, esc_) {
   if (k === "trailing_inicio_c") return s.trailing ? v(s.trailing.inicio_c) : "";
   if (k === "trailing_paso_c") return s.trailing ? v(s.trailing.paso_c) : "";
@@ -609,8 +638,8 @@ function valPr(s, k, esc_) {
 }
 function camposPr(s) {
   return PR_COMUN.concat(PR_TIPO[s.tipo] || []).map(([k, et, sc]) => (k === "salida_tiempo" || k === "reentrada")
-    ? `<label><input type="checkbox" class="p-in" data-k="${k}" ${(k === "reentrada" ? s[k] !== false : s[k]) ? "checked" : ""}> ${et}</label>`
-    : `<label>${et} <input type="${["escalones", "horas_excluidas"].includes(k) ? "text" : "number"}" class="p-in" data-k="${k}" ${sc ? `data-sc="${sc}" step="0.1"` : 'step="1"'} style="width:${["escalones", "horas_excluidas"].includes(k) ? 120 : 70}px" placeholder="—" value="${esc(String(valPr(s, k, sc)))}"></label>`).join("");
+    ? `<label><input type="checkbox" class="p-in" data-k="${k}" ${(k === "reentrada" ? s[k] !== false : s[k]) ? "checked" : ""}> ${et}${ayPr(s, k)}</label>`
+    : `<label>${et} <input type="${["escalones", "horas_excluidas"].includes(k) ? "text" : "number"}" class="p-in" data-k="${k}" ${sc ? `data-sc="${sc}" step="0.1"` : 'step="1"'} style="width:${["escalones", "horas_excluidas"].includes(k) ? 120 : 70}px" placeholder="—" value="${esc(String(valPr(s, k, sc)))}">${ayPr(s, k)}</label>`).join("");
 }
 function leerPr(id) {
   const tr = document.querySelector(`#ajtabla tr.a-pr[data-for="${id}"]`); const o = {};
@@ -627,7 +656,7 @@ function renderAjustes(d) {
   $("ajupd").innerHTML = `<div class="row"><label><input type="checkbox" id="u-act" ${u.activado ? "checked" : ""}> Instalar actualizaciones solas (revisa cada ${u.cada_min} min)</label>
     <label>Código de acceso de GitHub (solo si el repositorio es privado) <input type="text" id="u-token" size="30" placeholder="${u.token_puesto ? "ya puesto · escribe - para borrarlo" : "vacío"}"></label></div>`;
   const ests = d.ajustes.estrategias, r = d.real;
-  let h = `<tr><th>Estrategia</th><th>Activa</th><th>Monto $</th><th>Meta %</th><th>Stop %</th><th>Máx./día</th></tr>`;
+  let h = `<tr><th>Estrategia</th><th>Activa<div class="note">(activa) Marcada: la estrategia opera en papel. Desmarcada: no abre operaciones; su historial se queda.</div></th><th>Monto $<div class="note">(monto) Dólares por operación: al mismo precio, más monto = más contratos. No cambia la señal, solo el tamaño.</div></th><th>Meta %<div class="note">(meta_pct) Vende cuando el precio de venta (bid) sube este % sobre la entrada; vacío = sin meta, espera el resultado. Al guardar, la meta nueva también se aplica a las operaciones ya abiertas de la estrategia.</div></th><th>Stop %<div class="note">(stop_pct) Vende cuando el bid cae este % bajo la entrada; vacío = sin stop. Al guardar, el stop nuevo también se aplica a las ya abiertas.</div></th><th>Máx./día<div class="note">(max_por_dia) Máximo de operaciones por día (día de Nueva York, contando abiertas y cerradas de hoy); vacío = sin límite.</div></th></tr>`;
   for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td><input type="text" class="a-nom" maxlength="80" size="34" style="font-weight:700" title="Toca para cambiar el nombre y luego Guardar" value="${esc(s.nombre)}"> <button class="sm" title="Borrar estrategia" onclick="borrarEst('${esc(s.id)}')">🗑 Borrar</button>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}</td>
     <td><input type="checkbox" class="a-act" ${s.activa ? "checked" : ""}></td>
     <td><input type="number" class="a-monto" min="1" step="1" value="${v(s.monto)}"></td>

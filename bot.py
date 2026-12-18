@@ -251,6 +251,16 @@ NUEVAS = [
      "descripcion": "Igual que M-002 pero con la ventaja minima de la madre (0.05): aisla el efecto de la banda 50-64c, la unica positiva de modelo en la muestra de diseno. Fuera de muestra 16-17 dic: +$23.16 (142 ops) vs -$89.21 de la madre; ojo: el 17 dic fue negativo (-$72.41).",
      "tipo": "modelo", "activa": True, "precio_min": 50, "precio_max": 64, "seg_min": 0, "seg_max": 900,
      "ventaja_min": 0.05, "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None},
+    # M-005 (Muse, 18 dic 2026, v2.2.2): M-001 con entrada LIMITE a bid+1c y ventana de 30 s,
+    # la unica candidata que el estudio de ejecucion sostuvo en AMBAS muestras (diseno
+    # +$131.98 vs +$97.36 taker; fuera de muestra +$81.08 vs +$71.23). La regla de fill es la
+    # del motor del estudio (entrada_modo "maker_bid1", maker_ventana_seg 30). Solo papel:
+    # su camino de entrada nunca toca la ruta de dinero real.
+    {"id": "m_fav_candado_limite", "nombre": "M-005 · M-001 con entrada limite a bid+1c (30 s)",
+     "descripcion": "Igual que M-001 (favorito 75-85c, faltan 9-11 min, candado en 92c), pero NO compra al precio de venta: deja una orden limite 1c sobre el precio de compra (bid+1) y espera hasta 30 s a que el mercado baje hasta ella; si no se llena, la orden se cancela y no persigue el precio. Estudio de ejecucion 18-dic: diseno +$131.98 vs +$97.36 de M-001 y fuera de muestra +$81.08 vs +$71.23. Candidata en validacion con datos frescos; solo papel.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "candado": 92, "candado_piso": None,
+     "entrada_modo": "maker_bid1", "maker_ventana_seg": 30},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -292,6 +302,13 @@ NOMBRES = {
     "m_mod_banda": ("M-003 · Modelo solo 50-64c",
                     "Modelo solo en la banda 50-64c con la ventaja minima de siempre (0.05). Fuera de muestra "
                     "16-17 dic: +$23.16 contra -$89.21 de E3 sin restringir."),
+    "m_fav_candado_limite": ("M-005 · M-001 con entrada limite a bid+1c (30 s)",
+                             "Igual que M-001 (favorito 75-85c, faltan 9-11 min, candado en 92c), pero no compra "
+                             "al precio de venta: deja una orden limite 1c sobre el precio de compra (bid+1) y "
+                             "espera hasta 30 s a que el mercado baje hasta ella; si no se llena, se cancela y "
+                             "no persigue el precio. Estudio de ejecucion 18-dic: mejoro a M-001 en diseno "
+                             "(+$131.98 vs +$97.36) y fuera de muestra (+$81.08 vs +$71.23). Candidata en "
+                             "validacion con datos frescos; solo papel."),
 }
 
 
@@ -613,6 +630,7 @@ class PaperBot:
         self.graf = {}                   # mercado -> [[ms, precio, kalshi_mitad_si, prob, ticker]] ultimos 20 min (graficas)
         self.strike_seen = {}            # ticker -> BTC al abrir (si Kalshi no da strike)
         self.positions = {}              # id -> posicion abierta
+        self.ordenes = {}                # "estrategia|ticker" -> orden limite de papel esperando fill (solo M-005; jamas dinero real)
         self.closed = []                 # operaciones cerradas
         self.traded = set()              # (estrategia, ticker) ya operados
         self.errors = deque(maxlen=20)
@@ -668,6 +686,7 @@ class PaperBot:
             with open(STATE_PATH, encoding="utf-8") as f:
                 st = json.load(f)
             self.positions = st.get("positions", {})
+            self.ordenes = st.get("ordenes", {}) or {}
             self.closed = archivar_viejas(st.get("closed", []), "abierta")
             self.traded = set(tuple(x) for x in st.get("traded", []))
             self.next_id = st.get("next_id", 1)
@@ -676,7 +695,7 @@ class PaperBot:
             log(f"No pude leer estado.json ({e}); empiezo de cero")
 
     def _save_state(self):
-        st = {"positions": self.positions, "closed": self.closed,
+        st = {"positions": self.positions, "ordenes": self.ordenes, "closed": self.closed,
               "traded": [list(x) for x in self.traded], "next_id": self.next_id}
         guardar_seguro(STATE_PATH, json.dumps(st))
 
@@ -874,6 +893,7 @@ class PaperBot:
                     h.popleft()
             with LOCK:
                 self._manage_positions(tk, q, now)
+                self._manage_ordenes(tk, q, secs_left)
                 if mk.get("activo"):
                     self._entries(tk, q, secs_left, p, close, mk)
         for tk in list(self.lag_hist):
@@ -881,6 +901,7 @@ class PaperBot:
                 del self.lag_hist[tk]
         with LOCK:
             self.markets = seen
+            self._barrer_ordenes(now)
             self._settle(now)
         self._write_ticks(tick_rows)
         # dinero real: fuera del candado para no frenar el panel
@@ -1039,6 +1060,8 @@ class PaperBot:
             # puede volver a entrar en la misma ventana, pero solo una operacion activa por modelo a la vez
             if any(x["estrategia"] == sid and x.get("mercado", "btc") == mid for x in self.positions.values()):
                 continue
+            if any(o["estrategia"] == sid and o.get("mercado", "btc") == mid for o in self.ordenes.values()):
+                continue                     # ya tiene una orden limite esperando fill: mientras vive no genera otra senal
             if time.time() - getattr(self, "_ultimo_cierre", {}).get((sid, mid), 0) < 15:
                 continue                     # pausa de 15 s despues de cerrar, para no comprar y vender en el mismo segundo
             if not (s.get("seg_min", 0) <= secs_left <= s.get("seg_max", 900)):
@@ -1077,7 +1100,10 @@ class PaperBot:
                     if edge >= s.get("ventaja_min", 0.05) and edge > best:
                         best, side = edge, sd
             if side:
-                self._open(s, tk, side, q[f"{side}_ask"], close, p, mk)
+                if s.get("entrada_modo") == "maker_bid1":
+                    self._colocar_orden_limite(s, tk, side, q, close, p, mk)
+                else:
+                    self._open(s, tk, side, q[f"{side}_ask"], close, p, mk)
 
     def _open(self, s, tk, side, ask, close, p, mk=None):
         mk = mk or self.mercado_de(tk)
@@ -1122,6 +1148,110 @@ class PaperBot:
             self._pending_real.append((s, tk, side, ask_cot, close))
         log(f"ABRE #{pid} {s['id']} {tk} {side.upper()} {qty} @ {ask:.0f}c meta {target and round(target)} stop {stop and round(stop)}")
         self._save_state()
+
+    # ---------- ordenes limite de papel (M-005): entrada a bid+1c con ventana de 30 s
+    # Regla de fill = la del estudio de ejecucion (estudio-ejecucion/trabajo/motor_estudio.py,
+    # modo "maker_bid1"): al aparecer la senal NO se compra; se deja una orden limite de compra
+    # al BID del lado + 1c. Se llena solo si en un tick posterior (el chequeo empieza el tick
+    # siguiente, ~1 s despues, igual que en el motor) el ask del lado baja hasta el limite
+    # (ask <= limite) dentro de la ventana de 30 s. Precio de llenado = el limite, sin mejora
+    # de precio. Cantidad = monto // limite; la comision es la misma fee() de cualquier fill.
+    # La orden muere si pasa la ventana, si los segundos restantes salen del rango de entrada
+    # de la estrategia o si el mercado cierra. Nunca cruza al ask ni sube su limite: si al
+    # expirar la senal sigue viva, la siguiente evaluacion de _entries puede colocar una orden
+    # NUEVA al bid+1 de ese momento (el motor del estudio hizo lo mismo: repuso la orden al
+    # expirar mientras la senal persistia). Solo papel: este camino jamas agrega a
+    # _pending_real ni pasa por modelos_real.
+    def _colocar_orden_limite(self, s, tk, side, q, close, p, mk=None):
+        mk = mk or self.mercado_de(tk)
+        bid = q.get(f"{side}_bid")
+        if bid is None:
+            return
+        limite = float(bid) + 1.0
+        if limite < 1 or limite > 99:
+            return
+        stake = s.get("monto")
+        if not stake:
+            stake = self.cfg.get("bankroll", 500) * self.cfg.get("tamano_pct", 2) / 100.0
+        self.ordenes[f"{s['id']}|{tk}"] = {
+            "estrategia": s["id"], "nombre": s.get("nombre", s["id"]), "ticker": tk,
+            "mercado": mk["id"], "mercado_nombre": mk.get("nombre", mk["id"]),
+            "lado": side, "limite": limite, "monto": stake, "ask_senal": q.get(f"{side}_ask"),
+            "prob_modelo": p, "cierre_mercado": close.isoformat(), "dia": today_et(),
+            "colocada": time.time(),
+        }
+        log(f"ORDEN LIMITE {s['id']} {tk} {side.upper()} a {limite:.0f}c (bid+1) por {s.get('maker_ventana_seg', 30):.0f} s: espera fill")
+        self._save_state()
+
+    def _manage_ordenes(self, tk, q, secs_left):
+        for clave, o in list(self.ordenes.items()):
+            if o["ticker"] != tk:
+                continue
+            s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == o["estrategia"]), None)
+            if s is None or not s.get("activa", True):
+                del self.ordenes[clave]
+                log(f"ORDEN LIMITE {o['estrategia']} {tk}: cancelada (estrategia apagada o borrada)")
+                self._save_state()
+                continue
+            ventana = s.get("maker_ventana_seg", 30)
+            expirada = (time.time() - o["colocada"]) > ventana or \
+                not (s.get("seg_min", 0) <= secs_left <= s.get("seg_max", 900))
+            ask = q.get(f"{o['lado']}_ask")
+            if ask is not None and ask <= o["limite"] and not expirada:
+                del self.ordenes[clave]
+                self._abrir_desde_orden(s, o)
+            elif expirada:
+                del self.ordenes[clave]
+                log(f"ORDEN LIMITE {o['estrategia']} {tk}: expiro sin fill en {ventana:.0f} s; no se persigue el precio")
+                self._save_state()
+
+    def _abrir_desde_orden(self, s, o):
+        """Fill de una orden limite de papel: entra AL LIMITE (sin recorrer el libro), con la
+        misma fee() y los mismos campos que _open; de ahi en adelante la posicion se gestiona
+        igual que cualquier otra (candado, meta, stop, resultado). No se registra en la prueba
+        realista (esa mide entradas taker recorriendo el libro) y NUNCA pasa por la ruta real."""
+        limite = o["limite"]
+        qty = int(float(o["monto"]) // (limite / 100.0))
+        if qty < 1:
+            log(f"ORDEN LIMITE {s['id']} {o['ticker']}: fill sin cantidad (monto ${o['monto']})")
+            return
+        meta = s.get("meta_pct")
+        target = min(limite * (1 + meta / 100.0), 99.0) if meta else None
+        if s.get("meta_c"):
+            target = min(limite + s["meta_c"], 99.0)
+        stop_pct = s.get("stop_pct")
+        stop = max(limite * (1 - stop_pct / 100.0), 1.0) if stop_pct else None
+        stop_c = s.get("stop_c")
+        if stop_c:
+            stop = max(limite - stop_c, 1.0)
+        pid = str(self.next_id)
+        self.next_id += 1
+        self.positions[pid] = {
+            "id": pid, "estrategia": s["id"], "nombre": s.get("nombre", s["id"]), "ticker": o["ticker"],
+            "mercado": o["mercado"], "mercado_nombre": o["mercado_nombre"],
+            "lado": o["lado"], "entrada": limite, "entrada_cotizada": o.get("ask_senal"), "contratos": qty,
+            "comision_entrada": fee(qty, limite),
+            "meta": target, "stop": stop, "stop_c": stop_c, "abierta": now_utc().isoformat(),
+            "cierre_mercado": o["cierre_mercado"],
+            "dia": today_et(), "prob_modelo": o.get("prob_modelo"), "ruta": [], "bid": None,
+            "esperando_resultado": False, "entrada_modo": "limite_bid1", "limite": limite,
+        }
+        self.traded.add((s["id"], o["ticker"]))
+        log(f"ABRE #{pid} {s['id']} {o['ticker']} {o['lado'].upper()} {qty} @ {limite:.0f}c (fill de orden limite bid+1) meta {target and round(target)} stop {stop and round(stop)}")
+        self._save_state()
+
+    def _barrer_ordenes(self, now):
+        """Ordenes limite cuyo mercado ya cerro o cuya ventana paso sin que su ticker volviera a aparecer."""
+        cambio = False
+        for clave, o in list(self.ordenes.items()):
+            s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == o["estrategia"]), None)
+            ventana = (s or {}).get("maker_ventana_seg", 30)
+            cierre = parse_time(o["cierre_mercado"])
+            if (cierre and now >= cierre) or (time.time() - o["colocada"]) > ventana:
+                del self.ordenes[clave]
+                cambio = True
+        if cambio:
+            self._save_state()
 
     # ---------- gestion de posiciones
     def _manage_positions(self, tk, q, now):
