@@ -1,9 +1,8 @@
 {
-  "version": "2.1.5",
-  "nota": "Panel: la lista de Dinero real (por mercado) ya no se redibuja mientras la tocas, asi se pueden marcar las estrategias; las nuevas aparecen solas.",
+  "version": "2.2.0",
+  "nota": "Exactitud ante todo: la meta en papel se anota al precio real del libro, el P&L real descuenta comisiones, zona horaria de Nueva York con verano, estado real a prueba de corrupcion, reconciliacion contra Kalshi al arrancar y 3 estrategias nuevas M- validadas fuera de muestra (solo papel). El modo real sigue apagado.",
   "archivos": {
-    "bot.py": "99b66e89dfac387040dd663a9faceb638ba8e6fa36c0aa65329ba6da38853d47",
-    "real.py": "69f0931cec1519f3e251461a1e827ba5bcdfbe7ec2e9285a0b019afb242fe37d",
-    "panel.html": "22bc5b10b9c25a13de307f08da680494e3e282c8bb4505f1a7427354c843d8b0"
+    "bot.py": "725913e76970862ea228c8872f5bd0e26ca0423d1aecdcc6cdf11827891114d6",
+    "real.py": "dbce8f3b42ddfa10488474aad65f26f9fa3edd46723000f713f82b749169c418"
   }
 }

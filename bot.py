@@ -6,8 +6,9 @@ Modo papel por defecto. El modo REAL (real.py) esta APAGADO salvo que lo actives
 Solo usa la libreria estandar de Python (no hay que instalar nada con pip).
 
 Reglas de salida (todas las estrategias): meta de ganancia configurable (por defecto +10%),
-stop opcional; si no se alcanza la meta, se espera el resultado. La venta a la meta se registra
-al precio de la meta (como una orden limite real), no al precio mas alto que se vio.
+stop opcional; si no se alcanza la meta, se espera el resultado. La venta a la meta se anota
+al precio real del libro en el segundo en que el bid alcanza la meta (v2.2.0: recorre el libro
+como cualquier venta a mercado), nunca al precio meta teorico con decimales.
 """
 import csv
 import datetime as dt
@@ -66,7 +67,36 @@ def archivar_viejas(items, clave):
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
 HEADERS = {"User-Agent": "kalshi-paper-bot/1.0", "Accept": "application/json"}
-ET = dt.timezone(dt.timedelta(hours=-5))  # hora de Nueva York (invierno)
+try:
+    from zoneinfo import ZoneInfo
+    ET = ZoneInfo("America/New_York")   # v2.2.0: Nueva York con horario de verano (antes era UTC-5 fijo)
+except Exception:                       # p. ej. Windows sin la base de datos de zonas (paquete tzdata)
+    class _EsteEEUU(dt.tzinfo):
+        """Respaldo de America/New_York con las reglas de EE. UU. (desde 2007):
+        EDT (UTC-4) del 2.º domingo de marzo al 1.er domingo de noviembre; el resto EST (UTC-5)."""
+
+        @staticmethod
+        def _domingo(y, m, n):
+            d = dt.date(y, m, 1)
+            return d + dt.timedelta(days=(6 - d.weekday()) % 7 + 7 * (n - 1))
+
+        def _en_dst(self, f):
+            if f is None:
+                return False
+            ini = dt.datetime(f.year, 3, self._domingo(f.year, 3, 2).day, 2)
+            fin = dt.datetime(f.year, 11, self._domingo(f.year, 11, 1).day, 2)
+            return ini <= f.replace(tzinfo=None) < fin
+
+        def utcoffset(self, f):
+            return dt.timedelta(hours=-4) if self._en_dst(f) else dt.timedelta(hours=-5)
+
+        def dst(self, f):
+            return dt.timedelta(hours=1) if self._en_dst(f) else dt.timedelta(0)
+
+        def tzname(self, f):
+            return "EDT" if self._en_dst(f) else "EST"
+
+    ET = _EsteEEUU()
 
 LOCK = threading.Lock()
 
@@ -187,6 +217,22 @@ NUEVAS = [
      "descripcion": "Favorito 75-85c, entra solo cuando faltan de 10 a 7 min; no vende: espera el resultado. Pruebas 11-15 dic en BTC: +$167.76 en 347 ops, 5 de 5 dias positivos, aguanta precio 1-2c peor. En Oro no gano.",
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 420, "seg_max": 600,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None},
+    # M- (Muse, 18 dic 2026, v2.2.0): disenadas con la muestra 12-15 dic y validadas FUERA de
+    # muestra contra los ticks del 16-17 dic con el motor del bot (ver ESTRATEGIAS-M.md). Solo papel:
+    # no estan en ningun modelo real. La familia adelanto no produjo ninguna M-: su madre perdio
+    # -$336.72 fuera de muestra y las 11 variantes tambien.
+    {"id": "m_fav_candado", "nombre": "M-001 · Favorito 75-85c con candado en 92c",
+     "descripcion": "Favorito_espera (75-85c, faltan 9-11 min) + candado: si el bid llega a 92c y vuelve al precio de entrada, vende todo. Mineria 12-15 dic: el favorito toca +15c antes que -30c en el 72.0% de las ops (MFE mediana +21.2c), pero sin proteccion sus perdidas a resultado promedian -$9.81. Fuera de muestra 16-17 dic: +$71.23 (127 ops) vs +$44.41 de la madre, con perdida promedio -$3.94 vs -$9.83.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "candado": 92, "candado_piso": None},
+    {"id": "m_mod_banda_ventaja", "nombre": "M-002 · Modelo solo 50-64c y ventaja >= 0.10",
+     "descripcion": "Modelo restringido a la banda que concentro el P&L en la muestra 12-15 dic (50-64c: +$139.70 en 131 ops, 90.8% gan.; 30-49c: -$6.30; 65-74c: -$13.83) y a ventaja >= 0.10 (ventaja 0.10-0.20 en diseno: 86.5% gan.; ventaja < 0.05: -$177.70 en el total). Sin meta ni stop: espera el resultado. Fuera de muestra 16-17 dic: +$59.15 (105 ops) vs -$89.21 de la madre; ojo: el 17 dic fue negativo (-$39.22).",
+     "tipo": "modelo", "activa": True, "precio_min": 50, "precio_max": 64, "seg_min": 0, "seg_max": 900,
+     "ventaja_min": 0.10, "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None},
+    {"id": "m_mod_banda", "nombre": "M-003 · Modelo solo 50-64c",
+     "descripcion": "Igual que M-002 pero con la ventaja minima de la madre (0.05): aisla el efecto de la banda 50-64c, la unica positiva de modelo en la muestra de diseno. Fuera de muestra 16-17 dic: +$23.16 (142 ops) vs -$89.21 de la madre; ojo: el 17 dic fue negativo (-$72.41).",
+     "tipo": "modelo", "activa": True, "precio_min": 50, "precio_max": 64, "seg_min": 0, "seg_max": 900,
+     "ventaja_min": 0.05, "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -218,6 +264,16 @@ NOMBRES = {
                  "Mira cada segundo el precio real de BTC y el de Kalshi. Si BTC se mueve (en 15 s el modelo cambia 6 puntos o mas) "
                  "y Kalshi todavia no lo refleja (se movio menos de la mitad), entra a favor del movimiento con 5c+ de ventaja "
                  "(30-80c). Sale cuando BTC se voltea (en 10 s el modelo cae 4 puntos en su contra); si no, espera el resultado."),
+    "m_fav_candado": ("M-001 · Favorito 75-85c con candado en 92c",
+                      "Favorito_espera con candado: si el precio llega a 92c y vuelve a la entrada, vende todo en vez de "
+                      "esperar el resultado. Disenada con datos 12-15 dic; validada fuera de muestra 16-17 dic: +$71.23 "
+                      "contra +$44.41 de E2, con la perdida promedio recortada de -$9.83 a -$3.94."),
+    "m_mod_banda_ventaja": ("M-002 · Modelo solo 50-64c y ventaja >= 0.10",
+                            "Modelo solo en la banda 50-64c y con ventaja de 10 puntos o mas, que es donde la muestra "
+                            "12-15 dic gano. Fuera de muestra 16-17 dic: +$59.15 contra -$89.21 de E3 sin restringir."),
+    "m_mod_banda": ("M-003 · Modelo solo 50-64c",
+                    "Modelo solo en la banda 50-64c con la ventaja minima de siempre (0.05). Fuera de muestra "
+                    "16-17 dic: +$23.16 contra -$89.21 de E3 sin restringir."),
 }
 
 
@@ -1053,8 +1109,10 @@ class PaperBot:
                     if bid >= nivel and (piso or 0) < nivel:
                         pos["piso"] = piso = float(nivel)
             if pos["meta"] and bid is not None and bid >= pos["meta"]:
-                # una orden limite de venta a la meta se llena a la meta, aunque el precio salte mas arriba
-                self._close(pid, pos["meta"], "meta", fee(pos["contratos"], pos["meta"]))
+                # v2.2.0 (auditoria): la venta a la meta se anota al precio REAL alcanzable en el
+                # libro de ese segundo (_close lo recorre como cualquier venta a mercado), nunca
+                # al precio meta teorico con decimales, que el libro puede no haber cotizado jamas.
+                self._close(pid, bid, "meta", fee(pos["contratos"], bid))
             elif pos.get("stop") and bid is not None and bid <= pos["stop"]:
                 self._close(pid, bid, "stop -%dc" % round(pos["entrada"] - pos["stop"]) if pos.get("stop_c")
                             else "stop -%d%%" % round(100 - 100 * pos["stop"] / pos["entrada"]), fee(pos["contratos"], bid))
@@ -1174,8 +1232,9 @@ class PaperBot:
         qty = pos["contratos"]
         px_cot = px
         # Venta realista (16 dic 2026): las ventas a mercado recorren el libro real. El resultado final
-        # (0 o 100) y la meta (orden limite) no cambian. Si el libro no alcanza, lo que falta se cuenta a 1c.
-        if not motivo.startswith("resultado") and motivo != "meta":
+        # (0 o 100) no cambia. Desde v2.2.0 la meta tampoco es excepcion: recorre el libro igual.
+        # Si el libro no alcanza, lo que falta se cuenta a 1c.
+        if not motivo.startswith("resultado"):
             try:
                 f = llenar_venta(libro(pos["ticker"]), pos["lado"], qty)
                 if f and f["qty"] and f["px"] is not None:
