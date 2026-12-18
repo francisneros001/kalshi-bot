@@ -50,6 +50,110 @@ def fee_kalshi(contratos, precio_c):
     return math.ceil(0.07 * contratos * p * (1 - p) * 100 - 1e-9) / 100.0
 
 
+def niveles_salida(s, entrada):
+    """v2.2.4 — resuelve TODAS las salidas de una estrategia a centavos, UNA sola vez,
+    desde el precio de entrada real de la posicion. Es la UNICA conversion %->centavos
+    del bot: la usa el camino de papel (bot.py la importa) y el de dinero real (este
+    archivo), asi que papel y real ven exactamente los mismos niveles — la grafica
+    del panel dibuja estos numeros y el motor vende con estos numeros.
+
+    Semantica del % (la misma que meta_pct y stop_pct tienen desde siempre):
+    % DEL PRECIO DE ENTRADA. Entrada 80c y +10% = nivel 88c; -25% = nivel 60c.
+    No es % del monto ni de los contratos: es el precio movido ese % desde la entrada.
+
+    Precedencia UNICA en cada salida con dos formas: si el campo % tiene valor,
+    manda el %; si esta vacio, manda el campo en centavos; si ambos estan vacios,
+    esa salida no existe. (Hasta 2.2.3, en la meta y el stop fijo mandaban los
+    centavos cuando estaban las dos formas; ninguna estrategia guardada trae las
+    dos formas de una misma salida, asi que el cambio no mueve ninguna estrategia.)
+
+    Devuelve un dict:
+      meta / stop: nivel en centavos (float) o None. meta_fuente / stop_fuente:
+        "pct", "c" o None — de que forma salio el nivel (real.py conserva su
+        redondeo entero historico cuando la forma que manda es la de centavos).
+      vender: nivel de la venta automatica; 99 si la estrategia no trae ninguna
+        de las dos claves (la regla de siempre: vender solo en el tope), None si
+        la clave en centavos esta puesta en None (venta automatica apagada).
+      stop_max_c: distancia en centavos bajo el maximo alcanzado, o None.
+      candado / candado_piso: nivel tope y nivel de vuelta del candado, o None;
+        el piso resuelto es la entrada misma si el candado no trae piso.
+      niveles: precios del stop que sube (escalones + trailing), ya en centavos.
+      dist: distancia en centavos bajo el nivel alcanzado (0 si no hay).
+    Los escalones NO tienen forma en %: son una escalera de precios absolutos."""
+    e = entrada
+    out = {"meta": None, "meta_fuente": None, "stop": None, "stop_fuente": None,
+           "vender": None, "stop_max_c": None, "candado": None, "candado_piso": None,
+           "niveles": [], "dist": 0.0}
+    mp = s.get("meta_pct")
+    if mp:
+        out["meta"], out["meta_fuente"] = min(e * (1 + mp / 100.0), 99.0), "pct"
+    elif s.get("meta_c"):
+        out["meta"], out["meta_fuente"] = min(e + s["meta_c"], 99.0), "c"
+    sp = s.get("stop_pct")
+    if sp:
+        out["stop"], out["stop_fuente"] = max(e * (1 - sp / 100.0), 1.0), "pct"
+    elif s.get("stop_c"):
+        out["stop"], out["stop_fuente"] = max(e - s["stop_c"], 1.0), "c"
+    if s.get("vender_pct"):
+        out["vender"] = min(e * (1 + s["vender_pct"] / 100.0), 99.0)
+    elif "vender_en_c" in s:
+        vc = s.get("vender_en_c")
+        out["vender"] = vc if vc else None
+    else:
+        out["vender"] = 99
+    if s.get("stop_desde_max_pct"):
+        out["stop_max_c"] = e * float(s["stop_desde_max_pct"]) / 100.0
+    elif s.get("stop_desde_max_c"):
+        out["stop_max_c"] = float(s["stop_desde_max_c"])
+    if s.get("candado_pct"):
+        out["candado"] = min(e * (1 + s["candado_pct"] / 100.0), 99.0)
+    elif s.get("candado"):
+        out["candado"] = s["candado"]
+    if out["candado"] is not None:
+        if s.get("candado_piso_pct") is not None:
+            out["candado_piso"] = e * (1 + s["candado_piso_pct"] / 100.0)
+        elif s.get("candado_piso"):
+            out["candado_piso"] = s["candado_piso"]
+        else:
+            out["candado_piso"] = e
+    niv = [float(x) for x in (s.get("escalones") or [])]
+    tr = s.get("trailing") or {}
+    if tr.get("inicio_pct") is not None:
+        ini, paso = tr["inicio_pct"], tr.get("paso_pct", 5)
+        k = 0
+        while k < 100:
+            v = e * (1 + (ini + k * paso) / 100.0)
+            if v > 99:
+                break
+            niv.append(round(v, 2))
+            k += 1
+    elif tr.get("inicio_c") is not None:
+        k = 0
+        while k < 100:
+            v = e + tr["inicio_c"] + k * tr.get("paso_c", 5)
+            if v > 99:
+                break
+            niv.append(round(v, 2))
+            k += 1
+    elif tr:
+        # trailing sin nivel de inicio (solo distancia, p.ej.): el comportamiento
+        # de siempre (niveles_stop en bot.py <=2.2.3) era la rama en % con 20/5.
+        ini, paso = tr.get("inicio_pct", 20), tr.get("paso_pct", 5)
+        k = 0
+        while k < 100:
+            v = e * (1 + (ini + k * paso) / 100.0)
+            if v > 99:
+                break
+            niv.append(round(v, 2))
+            k += 1
+    out["niveles"] = sorted(set(niv))
+    if tr.get("distancia_pct") is not None:
+        out["dist"] = e * float(tr["distancia_pct"]) / 100.0
+    elif tr.get("distancia_c"):
+        out["dist"] = float(tr["distancia_c"])
+    return out
+
+
 class RealTrader:
     def __init__(self, base, data, log, today_et, now_utc, parse_time):
         self.base, self.data, self.log = base, data, log
@@ -270,7 +374,6 @@ class RealTrader:
         if filled <= 0:
             self.log(f"REAL: compra {ticker} no se lleno al instante; no se compro nada")
             return
-        meta_pct = estrategia.get("meta_pct")
         pos = {"id": order.get("order_id", str(uuid.uuid4())), "estrategia": estrategia["id"],
                "nombre": estrategia.get("nombre", estrategia["id"]), "ticker": ticker, "ruta": [], "bid": None,
                "lado": side, "entrada": price, "contratos": filled, "costo": round(filled * price / 100.0, 2),
@@ -278,28 +381,29 @@ class RealTrader:
                "dia": self.today_et(),
                "abierta": self.now_utc().isoformat(), "cierre_mercado": close_time.isoformat()}
         self.log(f"REAL: COMPRA {ticker} {side.upper()} {filled} @ {price}c")
-        stop_pct = estrategia.get("stop_pct")
-        if stop_pct:
-            pos["stop"] = max(int(math.floor(price * (1 - stop_pct / 100.0) + 1e-9)), 1)
-        if estrategia.get("stop_c"):  # E10: stop a X centavos bajo la entrada
-            pos["stop"] = max(price - int(estrategia["stop_c"]), 1)
-        niv = [float(x) for x in (estrategia.get("escalones") or [])]
-        tr = estrategia.get("trailing")
-        if tr and "inicio_c" in tr:  # E9/E10: stop desde +X c sobre la entrada que sube cada Y c
-            v = price + tr["inicio_c"]
-            while v <= 99:
-                niv.append(float(v))
-                v += tr.get("paso_c", 5)
-        pos["vender_en"] = estrategia.get("vender_en_c", 99)   # regla para todas: si llega al tope, vende
-        if estrategia.get("stop_desde_max_c"):
-            pos["stop_max_c"] = float(estrategia["stop_desde_max_c"])   # E6: stop X c bajo el precio mas alto
-        if niv:
-            pos["niveles"] = sorted(set(niv))
-            pos["dist"] = float((tr or {}).get("distancia_c") or 0)   # E1/E3: el stop queda X c bajo el nivel alcanzado
-        if meta_pct or estrategia.get("meta_c"):
-            target = min(int(math.ceil(price * (1 + (meta_pct or 0) / 100.0) - 1e-9)), 99)
-            if estrategia.get("meta_c"):
+        # v2.2.4: TODAS las salidas salen de niveles_salida() — la misma conversion
+        # que usa el papel (vive en este archivo y bot.py la importa) — calculadas
+        # una sola vez desde el precio de entrada real. Cuando la forma que manda
+        # es la de centavos se conserva el redondeo entero historico de este camino
+        # (int() sobre el campo en centavos), identico a <=2.2.3; cuando manda el
+        # %, el nivel resuelto se redondea como siempre se hizo con meta_pct/stop_pct.
+        niv = niveles_salida(estrategia, price)
+        if niv["stop"] is not None:
+            if niv["stop_fuente"] == "c":  # E10: stop a X centavos bajo la entrada
+                pos["stop"] = max(price - int(estrategia["stop_c"]), 1)
+            else:
+                pos["stop"] = max(int(math.floor(niv["stop"] + 1e-9)), 1)
+        pos["vender_en"] = niv["vender"]   # regla para todas: si llega al tope, vende
+        if niv["stop_max_c"] is not None:
+            pos["stop_max_c"] = float(niv["stop_max_c"])   # E6: stop bajo el precio mas alto
+        if niv["niveles"]:
+            pos["niveles"] = niv["niveles"]
+            pos["dist"] = float(niv["dist"] or 0)   # E1/E3: el stop queda bajo el nivel alcanzado
+        if niv["meta"] is not None:
+            if niv["meta_fuente"] == "c":
                 target = min(price + int(estrategia["meta_c"]), 99)
+            else:
+                target = min(int(math.ceil(niv["meta"] - 1e-9)), 99)
             pos["meta"] = target
             sell = {"ticker": ticker, "action": "sell", "side": side, "count": filled, "type": "limit",
                     "client_order_id": str(uuid.uuid4()), f"{side}_price": target}

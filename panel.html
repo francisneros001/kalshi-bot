@@ -226,6 +226,7 @@ td.enom .note{min-width:0;max-width:none}
 
   <section>
     <h2>Ajustes (se guardan aquí, sin tocar config.json)</h2>
+    <p class="note"><b>Centavos y %:</b> cada salida (meta, stop fijo, venta automática, stop bajo el máximo, candado y stop que sube) se puede poner en centavos (¢) o en % del precio de entrada. Si el campo en % tiene valor, <b>manda el %</b>; si está vacío, manda el de centavos; si los dos están vacíos, esa salida no existe. El % se calcula una sola vez, desde el precio de entrada real de cada operación, y ese nivel en ¢ es el que se dibuja en la gráfica y el que usa el bot — en papel y en real, el mismo número. Los escalones van solo en ¢ (son precios exactos).</p>
     <div class="scroll"><table id="ajtabla"></table></div>
     <div style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button class="primary" onclick="guardar()">💾 Guardar cambios de estrategias</button>
@@ -332,7 +333,7 @@ window.zonasSVG = function (X, Y, x0, x1, m, ests, poss) {   // X(ms)->px, Y(pro
     const n = (ests || []).filter(s => s && s.activa && s.vender_en_c === v).map(nm).join("/");
     dot(v / 100, "#5fe39a", `${n} vende solo en ${v}¢ (SÍ)`); dot(1 - v / 100, "#ff8a83", `${n} vende solo en ${v}¢ (NO = SÍ ${100 - v}¢)`);
   }
-  for (const p of poss || []) { const s = (ests || []).find(x => x && x.id === p.estrategia) || (window.AJ0 || {})[p.estrategia]; const v = s && s.vender_en_c;
+  for (const p of poss || []) { const s = (ests || []).find(x => x && x.id === p.estrategia) || (window.AJ0 || {})[p.estrategia]; const v = p.vender != null ? p.vender : (p.vender_en != null ? p.vender_en : (s && s.vender_en_c));   // v2.2.4: nivel resuelto al abrir (¢ o % ya convertido)
     if (v) dot(p.lado === "no" ? 1 - v / 100 : v / 100, "#5fe39a", `${nm(p) || p.estrategia} vende solo en ${v}¢ ${p.lado === "no" ? "NO" : "SÍ"}`); }
   for (const G of Object.values(grupos)) { const t = `${G.n.join("/")} compra ${G.side} ${G.txt}`, fin = x1 - G.x < t.length * 5.6 + 6;
     g += `<text x="${fin ? Math.min(x1, G.r) - 3 : G.x + 3}" y="${G.y + 11}" text-anchor="${fin ? "end" : "start"}" font-size="10" font-weight="700" fill="${G.col}">${t}</text>`; }
@@ -374,11 +375,17 @@ const lado = s => s === "yes" ? "SÍ (sube)" : "NO (baja)";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 
 const AJ = {};  // estrategia -> {escalones, trailing}
+// v2.2.4: el nivel de venta automática de una posición es el que el bot resolvió
+// al abrirla (en ¢, desde su entrada real): la posición de papel lo trae en
+// "vender" y la real en "vender_en". Solo las posiciones de versiones anteriores
+// caen al vender_en_c de la estrategia, como hasta 2.2.3.
+const venderDe = p => p.vender != null ? p.vender : (p.vender_en != null ? p.vender_en : ((AJ[p.estrategia] || {}).vender_en_c ?? null));
 function niveles(p) {
+  if (Array.isArray(p.niveles) && p.niveles.length) return [...p.niveles].sort((x, y) => x - y);   // v2.2.4: niveles ya resueltos al abrir (los mismos que usa el motor)
   const a = AJ[p.estrategia] || {}, n = [...(a.escalones || [])];
   if (a.trailing) for (let k = 0; k < 100; k++) {
-    const v = a.trailing.inicio_c != null ? p.entrada + a.trailing.inicio_c + k * (a.trailing.paso_c ?? 5)
-      : p.entrada * (1 + (a.trailing.inicio_pct + k * a.trailing.paso_pct) / 100);
+    const v = a.trailing.inicio_pct != null ? p.entrada * (1 + (a.trailing.inicio_pct + k * (a.trailing.paso_pct ?? 5)) / 100)
+      : p.entrada + a.trailing.inicio_c + k * (a.trailing.paso_c ?? 5);
     if (v > 99) break; n.push(Math.round(v * 100) / 100);
   }
   return [...new Set(n.map(v => Math.round(v * 10) / 10))].sort((x, y) => x - y);
@@ -398,7 +405,7 @@ function rangeBar(p) {
   mark(p.piso, "#f0b44c", "", true);
   mark(p.meta, "#2fbf71", "", true);
   mark(p.entrada, "#ffffff", "entrada " + Math.round(p.entrada) + "¢", false);
-  const vt = (AJ[p.estrategia] || {}).vender_en_c;
+  const vt = venderDe(p);
   if (vt) { const x = X(vt); g += `<line x1="${x}" x2="${x}" y1="${yb-4}" y2="${yb+hb+4}" stroke="#5fe39a" stroke-width="2" stroke-dasharray="1.5 2.5" stroke-linecap="round"/><text x="${x}" y="${yb-5}" fill="#5fe39a" font-size="10" text-anchor="middle">vende ${Math.round(vt)}¢</text>`; }
   if (p.bid != null) g += `<circle cx="${X(p.bid)}" cy="${yb+hb/2}" r="7" fill="#fff" stroke="#0f1216" stroke-width="2"/>`;
   g += `<text x="${L}" y="${H-1}" fill="#8b94a3" font-size="9">0¢</text><text x="${W-R}" y="${H-1}" fill="#8b94a3" font-size="9" text-anchor="end">100¢</text>`;
@@ -410,7 +417,7 @@ function chart(p) {
   const pts = p.ruta || [];
   const t0 = pts.length ? pts[0][0] : Date.parse(p.abierta) / 1000;
   const t1 = Math.max(Date.parse(p.cierre_mercado) / 1000, pts.length ? pts[pts.length-1][0] : t0 + 1);
-  const vt = (AJ[p.estrategia] || {}).vender_en_c || null;   // venta automatica (95c / 97c)
+  const vt = venderDe(p);   // venta automatica: el nivel resuelto al abrir (95c / 97c o el % en c)
   const lv = [p.entrada, p.stop, p.meta, p.piso, vt, p.stop_manual, niveles(p).find(e => !p.piso || e > p.piso)].filter(v => v != null);
   let lo = Math.min(...pts.map(q => q[1]), ...lv) - 4, hi = Math.max(...pts.map(q => q[1]), ...lv) + 4;
   lo = Math.max(0, Math.floor(lo / 5) * 5); hi = Math.min(100, Math.ceil(hi / 5) * 5);
@@ -593,8 +600,8 @@ const v = x => x == null ? "" : x;
 const PRABIERTO = new Set();
 // [clave, etiqueta, escala] escala 100 = se muestra en puntos (0.05 -> 5)
 const PR_COMUN = [["precio_min", "Precio mín. para entrar, en ¢ (precio_min)"], ["precio_max", "Precio máx. para entrar, en ¢ (precio_max)"], ["seg_min", "Deja de entrar cuando falten, seg (seg_min)"], ["seg_max", "Solo entra si faltan como máx., seg (seg_max)"],
-  ["horas_excluidas", "Horas sin operar, hora NY (horas_excluidas)"], ["stop_c", "Stop fijo bajo la entrada, ¢ (stop_c)"], ["meta_c", "Meta fija sobre la entrada, ¢ (meta_c)"], ["vender_en_c", "Venta automática si el precio llega a, ¢ (vender_en_c)"], ["stop_desde_max_c", "Stop bajo el precio más alto, ¢ (stop_desde_max_c)"], ["candado", "Candado: llega a ¢ y vuelve, vende (candado)"],
-  ["escalones", "Escalones de stop, ¢ (escalones)"], ["trailing_inicio_c", "Stop que sube: 1.er nivel a +¢ de la entrada (trailing.inicio_c)"], ["trailing_paso_c", "Stop que sube: un nivel cada +¢ (trailing.paso_c)"], ["trailing_dist_c", "Stop que sube: vende ¢ bajo el nivel (trailing.distancia_c)"], ["salida_tiempo", "Stop por tiempo (salida_tiempo)"], ["reentrada", "Permitir re-entrar en la misma ventana (reentrada)"], ["reentrada_seg_min", "Re-entrada solo si faltan, seg (reentrada_seg_min)"]];
+  ["horas_excluidas", "Horas sin operar, hora NY (horas_excluidas)"], ["stop_c", "Stop fijo bajo la entrada, ¢ (stop_c)"], ["meta_c", "Meta fija sobre la entrada, ¢ (meta_c)"], ["vender_en_c", "Venta automática si el precio llega a, ¢ (vender_en_c)"], ["vender_pct", "Venta automática si el precio sube, % sobre la entrada (vender_pct)"], ["stop_desde_max_c", "Stop bajo el precio más alto, ¢ (stop_desde_max_c)"], ["stop_desde_max_pct", "Stop bajo el precio más alto, % de la entrada (stop_desde_max_pct)"], ["candado", "Candado: llega a ¢ y vuelve, vende (candado)"], ["candado_pct", "Candado: llega a +% sobre la entrada y vuelve, vende (candado_pct)"], ["candado_piso", "Candado: vende si vuelve a este precio, ¢ (candado_piso)"], ["candado_piso_pct", "Candado: vende si vuelve a, % sobre la entrada (candado_piso_pct)"],
+  ["escalones", "Escalones de stop, ¢ (escalones)"], ["trailing_inicio_c", "Stop que sube: 1.er nivel a +¢ de la entrada (trailing.inicio_c)"], ["trailing_inicio_pct", "Stop que sube: 1.er nivel a +% sobre la entrada (trailing.inicio_pct)"], ["trailing_paso_c", "Stop que sube: un nivel cada +¢ (trailing.paso_c)"], ["trailing_paso_pct", "Stop que sube: un nivel cada +% (trailing.paso_pct)"], ["trailing_dist_c", "Stop que sube: vende ¢ bajo el nivel (trailing.distancia_c)"], ["trailing_dist_pct", "Stop que sube: vende un % de la entrada bajo el nivel (trailing.distancia_pct)"], ["salida_tiempo", "Stop por tiempo (salida_tiempo)"], ["reentrada", "Permitir re-entrar en la misma ventana (reentrada)"], ["reentrada_seg_min", "Re-entrada solo si faltan, seg (reentrada_seg_min)"]];
 const PR_TIPO = {modelo: [["ventaja_min", "Ventaja mínima del modelo, puntos (ventaja_min)", 100]],
   rebote: [["caida_min", "Caída o subida mínima, ¢ (caida_min)"], ["ventana_seg", "…medida en estos seg (ventana_seg)"]],
   adelanto: [["ventaja_min", "Ventaja mínima del modelo, puntos (ventaja_min)", 100], ["ventana_seg", "Compara el modelo con hace, seg (ventana_seg)"], ["mov_min", "Movimiento mínimo del modelo, puntos (mov_min)", 100], ["salida_seg", "Giro: compara con hace, seg (salida_seg)"], ["giro_min", "Giro mínimo en contra, puntos (giro_min)", 100]]};
@@ -606,15 +613,23 @@ const AYUDAS = {
   seg_min: "Segundos que faltan para el cierre: por debajo de esto ya no abre operaciones nuevas (salvo re-entrada). Subirlo: se retira antes del cierre. Bajarlo: entra hasta más cerca del final.",
   seg_max: "Solo entra si faltan como máximo estos segundos (900 = desde que abre la ventana de 15 min). Bajarlo: entra más tarde, ya avanzada la ventana. Subirlo: puede entrar desde antes.",
   horas_excluidas: "Rangos de hora de Nueva York en que NO abre operaciones; ej. «9-15» bloquea de 9:00 a 15:00. Vacío: opera a toda hora.",
-  stop_c: "Vende si el precio de venta (bid) cae estos ¢ bajo tu entrada (entras a 80 y stop 30: vende a 50). Si está puesto, manda sobre el Stop %. Vacío: sin este stop.",
-  meta_c: "Vende si el bid sube estos ¢ sobre tu entrada (entras a 80 y meta 5: vende a 85; tope 99¢). Si está puesta, manda sobre la Meta %. Vacío: sin esta meta.",
-  vender_en_c: "Si el bid toca este precio, vende todo enseguida al precio real del libro, sin esperar meta ni resultado. 0 = apagada; 99 = solo en el tope. Bajarlo: asegura la venta antes.",
-  stop_desde_max_c: "El bot recuerda el bid más alto desde que entraste; si el bid cae estos ¢ bajo ese máximo (o bajo la entrada si nunca subió), vende. Subirlo: aguanta caídas más grandes antes de salir.",
-  candado: "Si el bid llega a este precio y después vuelve al precio de entrada (o al piso del candado, si la estrategia trae uno), vende todo en vez de esperar el resultado. Vacío o 0: sin candado.",
-  escalones: "Precios separados por comas, ej. «85, 95»: cuando el bid alcanza un escalón, el stop sube a ese nivel y vende si el bid baja de él. El stop solo sube, nunca baja.",
-  trailing_inicio_c: "Primer nivel del stop que sube: entrada + estos ¢ (entras a 75 con 5: nivel en 80; si el bid lo alcanza, el stop queda en 80). Más alto: el stop arranca más tarde.",
+  stop_c: "Vende si el precio de venta (bid) cae estos ¢ bajo tu entrada (entras a 80 y stop 30: vende a 50). Solo manda si el Stop % de arriba está vacío: si el % tiene valor, manda el %. Vacío: sin este stop.",
+  meta_c: "Vende si el bid sube estos ¢ sobre tu entrada (entras a 80 y meta 5: vende a 85; tope 99¢). Solo manda si la Meta % de arriba está vacía: si el % tiene valor, manda el %. Vacío: sin esta meta.",
+  vender_en_c: "Si el bid toca este precio, vende todo enseguida al precio real del libro, sin esperar meta ni resultado. 0 = apagada; 99 = solo en el tope. Bajarlo: asegura la venta antes. Si la venta en % tiene valor, manda el %.",
+  vender_pct: "La misma venta automática, con el nivel calculado desde tu entrada: entras a 80 con 15% y vende si el bid toca 92¢. Se calcula una vez al abrir, desde la entrada real. Si este % tiene valor, manda sobre el de ¢.",
+  stop_desde_max_c: "El bot recuerda el bid más alto desde que entraste; si el bid cae estos ¢ bajo ese máximo (o bajo la entrada si nunca subió), vende. Subirlo: aguanta caídas más grandes antes de salir. Si el % de abajo tiene valor, manda el %.",
+  stop_desde_max_pct: "La misma caída bajo el máximo, como % de tu entrada: entras a 80 con 10% y vende si el bid cae 8¢ bajo el máximo alcanzado. Si este % tiene valor, manda sobre el de ¢.",
+  candado: "Si el bid llega a este precio y después vuelve al precio de entrada (o al piso del candado, si la estrategia trae uno), vende todo en vez de esperar el resultado. Vacío o 0: sin candado. Si el candado en % tiene valor, manda el %.",
+  candado_pct: "El tope del candado como % sobre tu entrada: entras a 80 con 15% y el candado se arma en 92¢; si después vuelve al piso, vende. Si este % tiene valor, manda sobre el candado en ¢.",
+  candado_piso: "Con candado: el precio al que tiene que volver el bid después de tocar el tope para vender. Vacío: vuelve a tu precio de entrada. Si el piso en % tiene valor, manda el %.",
+  candado_piso_pct: "Ese mismo precio de vuelta del candado, como % sobre tu entrada: 0% = tu entrada; −5% = 5% bajo tu entrada (entras a 80 y vende si vuelve a 76¢). Si este % tiene valor, manda sobre el piso en ¢.",
+  escalones: "Precios separados por comas, ej. «85, 95»: cuando el bid alcanza un escalón, el stop sube a ese nivel y vende si el bid baja de él. El stop solo sube, nunca baja. Los escalones van solo en ¢: son precios exactos, no tienen forma en %.",
+  trailing_inicio_c: "Primer nivel del stop que sube: entrada + estos ¢ (entras a 75 con 5: nivel en 80; si el bid lo alcanza, el stop queda en 80). Más alto: el stop arranca más tarde. Si el inicio en % tiene valor, el stop que sube trabaja en %.",
+  trailing_inicio_pct: "Primer nivel del stop que sube, como % sobre tu entrada: entras a 80 con 10% y el nivel queda en 88¢. Si este % tiene valor, el stop que sube trabaja en % y manda sobre los ¢.",
   trailing_paso_c: "Cada cuántos ¢ se crea el siguiente nivel del stop que sube (80, 85, 90… con paso 5). Paso más chico: el stop persigue el precio más de cerca.",
-  trailing_dist_c: "Distancia bajo el nivel alcanzado para vender: con 0 vende en cuanto el bid baja del nivel; con 5 aguanta hasta 5¢ por debajo. Más distancia: menos salidas por ruido.",
+  trailing_paso_pct: "Cada cuántos puntos de % se crea el siguiente nivel del stop que sube en modo %: desde una entrada de 80, inicio 10% y paso 5% dan niveles en 88, 92, 96…",
+  trailing_dist_c: "Distancia bajo el nivel alcanzado para vender: con 0 vende en cuanto el bid baja del nivel; con 5 aguanta hasta 5¢ por debajo. Más distancia: menos salidas por ruido. Si la distancia en % tiene valor, manda el %.",
+  trailing_dist_pct: "Esa misma distancia como % de tu entrada: entras a 80 con 5% y vende 4¢ bajo el nivel alcanzado. Si este % tiene valor, manda sobre la distancia en ¢.",
   salida_tiempo: "Marcada: cuando faltan de 5 a 2 min vende todo si el bid cae a 50¢ o menos; en los últimos 2 min vende si cae a 60¢ o menos. Si la estrategia es de «vende la mitad», vende solo la mitad.",
   reentrada: "Marcada: si la estrategia ya operó en esta ventana y cerró, puede volver a entrar con una señal nueva aunque ya haya pasado su horario de entrada, hasta el límite de segundos de abajo.",
   reentrada_seg_min: "La re-entrada solo vale si faltan al menos estos segundos para el cierre (si no se pone, 60).",
@@ -631,6 +646,9 @@ function valPr(s, k, esc_) {
   if (k === "trailing_inicio_c") return s.trailing ? v(s.trailing.inicio_c) : "";
   if (k === "trailing_paso_c") return s.trailing ? v(s.trailing.paso_c) : "";
   if (k === "trailing_dist_c") return s.trailing ? v(s.trailing.distancia_c) : "";
+  if (k === "trailing_inicio_pct") return s.trailing ? v(s.trailing.inicio_pct) : "";
+  if (k === "trailing_paso_pct") return s.trailing ? v(s.trailing.paso_pct) : "";
+  if (k === "trailing_dist_pct") return s.trailing ? v(s.trailing.distancia_pct) : "";
   if (k === "escalones") return (s.escalones || []).join(", ");
   if (k === "horas_excluidas") return (s.horas_excluidas || []).map(p => p.join("-")).join(", ");
   if (k === "reentrada_seg_min") return s[k] == null ? 60 : s[k];

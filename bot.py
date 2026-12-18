@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from real import RealTrader  # noqa: E402
+from real import RealTrader, niveles_salida  # noqa: E402
 from updater import Updater, CODIGO_REINICIO  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -584,21 +584,28 @@ def asegurar_estrategias():
 
 
 def niveles_stop(s, entrada):
-    """Precios donde se pone (o sube) el stop: escalones fijos y, si hay, el stop que sube desde +X%."""
-    niv = [float(x) for x in (s.get("escalones") or [])]
-    tr = s.get("trailing")
-    if tr:
-        k = 0
-        while k < 100:
-            if "inicio_c" in tr:  # en centavos sobre la entrada
-                v = entrada + tr["inicio_c"] + k * tr.get("paso_c", 5)
-            else:  # en % sobre la entrada
-                v = entrada * (1 + (tr.get("inicio_pct", 20) + k * tr.get("paso_pct", 5)) / 100.0)
-            if v > 99:
-                break
-            niv.append(round(v, 2))
-            k += 1
-    return sorted(set(niv))
+    """Precios donde se pone (o sube) el stop: escalones fijos y, si hay, el stop que sube.
+    v2.2.4: la conversion vive en real.niveles_salida (una sola para papel y real,
+    con la precedencia unica % > centavos); esta funcion conserva el nombre de
+    siempre y devuelve la misma lista que devolvia."""
+    return niveles_salida(s, entrada)["niveles"]
+
+
+def salidas_posicion(s, entrada):
+    """v2.2.4: los niveles de salida de una posicion, ya en centavos, calculados UNA
+    vez desde su precio de entrada real con real.niveles_salida — la misma
+    conversion que usa el dinero real. La posicion guarda estos numeros: son los
+    que dibuja la grafica del panel y los que usa el motor, ni uno mas ni uno menos.
+    stop_c se guarda solo cuando la forma que mando fue la de centavos, para que el
+    motivo del cierre siga diciendo «stop -Xc» o «stop -X%» segun corresponda."""
+    niv = niveles_salida(s, entrada)
+    return {
+        "meta": niv["meta"], "stop": niv["stop"],
+        "stop_c": s.get("stop_c") if niv["stop_fuente"] == "c" else None,
+        "vender": niv["vender"], "stop_max_c": niv["stop_max_c"],
+        "candado": niv["candado"], "candado_piso": niv["candado_piso"],
+        "niveles": niv["niveles"], "dist": niv["dist"],
+    }
 
 
 def en_horario_excluido(s):
@@ -1124,22 +1131,19 @@ class PaperBot:
             self.errors.append(f"{dt.datetime.now():%H:%M:%S} libro de entrada {tk}: {e} (uso el precio cotizado)")
         if qty < 1:
             return
-        meta = s.get("meta_pct")
-        target = min(ask * (1 + meta / 100.0), 99.0) if meta else None
-        if s.get("meta_c"):
-            target = min(ask + s["meta_c"], 99.0)
-        stop_pct = s.get("stop_pct")
-        stop = max(ask * (1 - stop_pct / 100.0), 1.0) if stop_pct else None
-        stop_c = s.get("stop_c")
-        if stop_c:
-            stop = max(ask - stop_c, 1.0)
+        sal = salidas_posicion(s, ask)   # v2.2.4: salidas resueltas una sola vez (real.niveles_salida)
+        target, stop = sal["meta"], sal["stop"]
         pid = str(self.next_id)
         self.next_id += 1
         self.positions[pid] = {
             "id": pid, "estrategia": s["id"], "nombre": s.get("nombre", s["id"]), "ticker": tk,
             "mercado": mk["id"], "mercado_nombre": mk.get("nombre", mk["id"]),
             "lado": side, "entrada": ask, "entrada_cotizada": ask_cot, "contratos": qty, "comision_entrada": fee(qty, ask),
-            "meta": target, "stop": stop, "stop_c": stop_c, "abierta": now_utc().isoformat(), "cierre_mercado": close.isoformat(),
+            "meta": target, "stop": stop, "stop_c": sal["stop_c"],
+            "vender": sal["vender"], "stop_max_c": sal["stop_max_c"],
+            "candado": sal["candado"], "candado_piso": sal["candado_piso"],
+            "niveles": sal["niveles"], "dist": sal["dist"],
+            "abierta": now_utc().isoformat(), "cierre_mercado": close.isoformat(),
             "dia": today_et(), "prob_modelo": p, "ruta": [], "bid": None, "esperando_resultado": False,
         }
         self.traded.add((s["id"], tk))
@@ -1215,15 +1219,8 @@ class PaperBot:
         if qty < 1:
             log(f"ORDEN LIMITE {s['id']} {o['ticker']}: fill sin cantidad (monto ${o['monto']})")
             return
-        meta = s.get("meta_pct")
-        target = min(limite * (1 + meta / 100.0), 99.0) if meta else None
-        if s.get("meta_c"):
-            target = min(limite + s["meta_c"], 99.0)
-        stop_pct = s.get("stop_pct")
-        stop = max(limite * (1 - stop_pct / 100.0), 1.0) if stop_pct else None
-        stop_c = s.get("stop_c")
-        if stop_c:
-            stop = max(limite - stop_c, 1.0)
+        sal = salidas_posicion(s, limite)   # v2.2.4: salidas resueltas una sola vez (real.niveles_salida)
+        target, stop = sal["meta"], sal["stop"]
         pid = str(self.next_id)
         self.next_id += 1
         self.positions[pid] = {
@@ -1231,7 +1228,11 @@ class PaperBot:
             "mercado": o["mercado"], "mercado_nombre": o["mercado_nombre"],
             "lado": o["lado"], "entrada": limite, "entrada_cotizada": o.get("ask_senal"), "contratos": qty,
             "comision_entrada": fee(qty, limite),
-            "meta": target, "stop": stop, "stop_c": stop_c, "abierta": now_utc().isoformat(),
+            "meta": target, "stop": stop, "stop_c": sal["stop_c"],
+            "vender": sal["vender"], "stop_max_c": sal["stop_max_c"],
+            "candado": sal["candado"], "candado_piso": sal["candado_piso"],
+            "niveles": sal["niveles"], "dist": sal["dist"],
+            "abierta": now_utc().isoformat(),
             "cierre_mercado": o["cierre_mercado"],
             "dia": today_et(), "prob_modelo": o.get("prob_modelo"), "ruta": [], "bid": None,
             "esperando_resultado": False, "entrada_modo": "limite_bid1", "limite": limite,
@@ -1267,7 +1268,10 @@ class PaperBot:
                     if len(pos["ruta"]) > 1000:
                         pos["ruta"] = pos["ruta"][-1000:]
             esc_s = next((e for e in self.cfg.get("estrategias", []) if e["id"] == pos["estrategia"]), {})
-            venta = esc_s.get("vender_en_c", 99)   # regla para todas (15 dic 2026): si llega al tope, vende ya
+            # v2.2.4: el nivel de venta es el resuelto al abrir la posicion (pos["vender"]);
+            # las posiciones abiertas con versiones anteriores no lo traen y usan la
+            # estrategia en vivo, como hasta 2.2.3.
+            venta = pos["vender"] if "vender" in pos else esc_s.get("vender_en_c", 99)   # regla para todas (15 dic 2026): si llega al tope, vende ya
             if venta and bid is not None and bid >= venta:
                 self._close(pid, bid, f"llego a {bid:.0f}c: vende en el tope", fee(pos["contratos"], bid))
                 continue
@@ -1278,17 +1282,20 @@ class PaperBot:
             if esc_s.get("tipo") == "adelanto" and bid is not None and self._giro_adelanto(esc_s, tk, pos["lado"]):
                 self._close(pid, bid, "BTC se volteo (giro de tendencia)", fee(pos["contratos"], bid))
                 continue
-            smx = esc_s.get("stop_desde_max_c")
+            smx = pos["stop_max_c"] if "stop_max_c" in pos else esc_s.get("stop_desde_max_c")
             if smx and bid is not None:
                 pos["max_bid"] = max(pos.get("max_bid") or pos["entrada"], bid)
                 st = max(pos["max_bid"], pos["entrada"]) - smx
                 if bid <= st:
                     self._close(pid, bid, f"stop -{smx:.0f}c del maximo ({pos['max_bid']:.0f}c)", fee(pos["contratos"], bid))
                     continue
-            niveles = niveles_stop(esc_s, pos["entrada"])
+            if "niveles" in pos:   # v2.2.4: niveles y distancia resueltos al abrir
+                niveles, dist = pos["niveles"], float(pos.get("dist") or 0)
+            else:   # posicion de una version anterior: se calcula en vivo, como hasta 2.2.3
+                niveles = niveles_stop(esc_s, pos["entrada"])
+                dist = float((esc_s.get("trailing") or {}).get("distancia_c") or 0)
             if niveles and bid is not None:
                 piso = pos.get("piso")
-                dist = float((esc_s.get("trailing") or {}).get("distancia_c") or 0)
                 if piso and (bid <= piso - dist if dist else bid < piso):
                     self._close(pid, bid, f"stop que sube (llego a {piso:.0f}c, stop en {piso - dist:.0f}c)" if dist
                                 else f"stop escalonado (llego a {piso:.1f}c y bajo)", fee(pos["contratos"], bid))
@@ -1319,10 +1326,10 @@ class PaperBot:
                         else:
                             self._close(pid, bid, motivo_t, fee(pos["contratos"], bid))
                         continue
-                tope = s.get("candado")
+                tope = pos["candado"] if "candado" in pos else s.get("candado")
                 if tope:
                     pos["max_bid"] = max(pos.get("max_bid") or 0, bid)
-                    piso_c = s.get("candado_piso") or pos["entrada"]
+                    piso_c = (pos["candado_piso"] if "candado_piso" in pos else s.get("candado_piso")) or pos["entrada"]
                     if pos["max_bid"] >= tope and bid <= piso_c:
                         self._close(pid, bid, f"candado (llego a {tope:.0f}c y volvio a {piso_c:.0f}c)",
                                     fee(pos["contratos"], bid))
@@ -1690,7 +1697,7 @@ class PaperBot:
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
-                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "caida_min", "meta_c", "vender_en_c", "stop_desde_max_c", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
+                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "candado_pct", "candado_piso", "candado_piso_pct", "caida_min", "meta_c", "vender_en_c", "vender_pct", "stop_desde_max_c", "stop_desde_max_pct", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
                                                                      "ventana_seg", "mov_min", "salida_seg", "giro_min")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
@@ -1741,10 +1748,13 @@ PARAMS = {
     "precio_min": ("num", 1, 99), "precio_max": ("num", 1, 99),
     "seg_min": ("num", 0, 900), "seg_max": ("num", 0, 900),
     "stop_c": ("num", 0, 99), "meta_c": ("num", 0, 99), "vender_en_c": ("num", 0, 99), "stop_desde_max_c": ("num", 0, 99), "candado": ("num", 0, 99),
+    "vender_pct": ("num", 0, 500), "stop_desde_max_pct": ("num", 0, 99),   # v2.2.4: gemelos en % (mandan sobre los centavos)
+    "candado_pct": ("num", 0, 500), "candado_piso": ("num", 0, 99), "candado_piso_pct": ("num", -99, 500),
     "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
     "reentrada": ("bool", 0, 1), "reentrada_seg_min": ("num", 0, 900),
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
     "trailing_inicio_c": ("num", 0, 99), "trailing_paso_c": ("num", 0, 99), "trailing_dist_c": ("num", 0, 99),
+    "trailing_inicio_pct": ("num", 0, 500), "trailing_paso_pct": ("num", 0, 500), "trailing_dist_pct": ("num", 0, 99),
     "ventana_seg": ("num", 1, 300), "caida_min": ("num", 1, 99), "mov_min": ("num", 0, 1), "salida_seg": ("num", 1, 120), "giro_min": ("num", 0, 1),
 }
 
@@ -1772,7 +1782,11 @@ def _param(clave, v):
 
 
 def aplicar_a_abiertas(s):
-    """La meta y el stop nuevos tambien se aplican a las operaciones de papel ya abiertas de esa estrategia."""
+    """Las salidas nuevas tambien se aplican a las operaciones de papel ya abiertas
+    de esa estrategia: se recalculan desde el precio de entrada de cada posicion
+    con la misma conversion de siempre (real.niveles_salida, v2.2.4). Esto ademas
+    le pone los niveles resueltos a las posiciones abiertas con versiones
+    anteriores la primera vez que se guardan ajustes."""
     if BOT is None:
         return 0
     n = 0
@@ -1780,15 +1794,11 @@ def aplicar_a_abiertas(s):
         for pos in BOT.positions.values():
             if pos["estrategia"] != s["id"] or pos.get("esperando_resultado"):
                 continue
-            e = pos["entrada"]
-            meta = s.get("meta_pct")
-            pos["meta"] = min(e * (1 + meta / 100.0), 99.0) if meta else None
-            if s.get("meta_c"):
-                pos["meta"] = min(e + s["meta_c"], 99.0)
-            stop = max(e * (1 - s["stop_pct"] / 100.0), 1.0) if s.get("stop_pct") else None
-            if s.get("stop_c"):
-                stop = max(e - s["stop_c"], 1.0)
-            pos["stop"], pos["stop_c"] = stop, s.get("stop_c")
+            sal = salidas_posicion(s, pos["entrada"])
+            pos["meta"], pos["stop"], pos["stop_c"] = sal["meta"], sal["stop"], sal["stop_c"]
+            pos["vender"], pos["stop_max_c"] = sal["vender"], sal["stop_max_c"]
+            pos["candado"], pos["candado_piso"] = sal["candado"], sal["candado_piso"]
+            pos["niveles"], pos["dist"] = sal["niveles"], sal["dist"]
             n += 1
         if n:
             BOT._save_state()
@@ -1917,10 +1927,10 @@ def guardar_ajustes(body):
                             raise ValueError(f"{s.get('nombre', s['id']).split(' · ')[0]}: {k} {err}")
                         if k.startswith("trailing_"):
                             tr = dict(s.get("trailing") or {})
-                            tr.pop("inicio_pct", None)
-                            tr[{"trailing_inicio_c": "inicio_c", "trailing_paso_c": "paso_c", "trailing_dist_c": "distancia_c"}[k]] = x
+                            tr[{"trailing_inicio_c": "inicio_c", "trailing_paso_c": "paso_c", "trailing_dist_c": "distancia_c",
+                                "trailing_inicio_pct": "inicio_pct", "trailing_paso_pct": "paso_pct", "trailing_dist_pct": "distancia_pct"}[k]] = x
                             tr = {a: b for a, b in tr.items() if b is not None}
-                            s["trailing"] = tr if tr.get("inicio_c") else None
+                            s["trailing"] = tr if (tr.get("inicio_c") or tr.get("inicio_pct")) else None
                         elif x is None:
                             s.pop(k, None)
                         else:
