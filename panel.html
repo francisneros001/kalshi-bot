@@ -463,6 +463,7 @@ function posCard(p, o) {
     ${rangeBar(p)}
     <div class="chips">${chips.join("")}</div>
     ${chart(p)}
+    <div style="margin-top:8px">${o.boton || ""}${window.stopCtl ? window.stopCtl(o.real ? "real" : "papel", p) : ""}</div>
     <div class="prow"><span>Entrada</span><b>${c(p.entrada)} × ${p.contratos} = $${costo.toFixed(2)}</b></div>
     <div class="prow"><span>Venta ahora</span><b>${c(p.bid)}</b></div>
     <div class="prow"><span>Si gana (llega a $1)</span><b class="pos">+$${(p.contratos * (100 - p.entrada) / 100).toFixed(2)}</b></div>
