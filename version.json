@@ -1,8 +1,1 @@
-{
-  "version": "2.2.0",
-  "nota": "Exactitud ante todo: la meta en papel se anota al precio real del libro, el P&L real descuenta comisiones, zona horaria de Nueva York con verano, estado real a prueba de corrupcion, reconciliacion contra Kalshi al arrancar y 3 estrategias nuevas M- validadas fuera de muestra (solo papel). El modo real sigue apagado.",
-  "archivos": {
-    "bot.py": "725913e76970862ea228c8872f5bd0e26ca0423d1aecdcc6cdf11827891114d6",
-    "real.py": "dbce8f3b42ddfa10488474aad65f26f9fa3edd46723000f713f82b749169c418"
-  }
-}
+{"archivos":{"bot.py":"2267ae00d2402ed0c460ce60bc41eb4db4270eb7ab0e98afa41b8a88e23b559e","panel.html":"d3fc1d32c0db414a50861adc2301969668c69f09a1990c62d146841b2a226db8","real.py":"dbce8f3b42ddfa10488474aad65f26f9fa3edd46723000f713f82b749169c418"},"nota":"Adios Coinbase como referencia: el precio de BTC ahora es un indice multibolsa (mediana de Kraken, Bitstamp, Gemini, Binance US y Coinbase como un componente mas) que aproxima el indice RTI de CF Benchmarks con el que Kalshi liquida. Si el indice no logra lectura valida se conserva la ultima buena y queda marcado en el estado. Todo lo demas igual; el modo real sigue apagado.","version":"2.2.1"}

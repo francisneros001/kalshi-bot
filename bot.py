@@ -65,7 +65,23 @@ def archivar_viejas(items, clave):
     return reales
 
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
-COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
+# v2.2.1 (orden de Francisco, 18 dic 2026): la referencia de BTC ya NO es Coinbase.
+# Kalshi liquida KXBTC15M con el indice RTI de CF Benchmarks (multi-bolsa, calculado cada
+# segundo); ese indice en vivo es un producto de pago y ni Kalshi ni CF Benchmarks lo dan
+# gratis por API. El bot lo aproxima con la MEDIANA del ultimo precio de varias bolsas
+# publicas a la vez (las mismas familias que componen el RTI); Coinbase queda solo como
+# UN componente mas, nunca como la referencia unica.
+def _px(clave):
+    return lambda d: float(d[clave])
+
+FUENTES_INDICE_BTC = [
+    ("kraken", "https://api.kraken.com/0/public/Ticker?pair=XBTUSD",
+     lambda d: float(d["result"]["XXBTZUSD"]["c"][0])),
+    ("bitstamp", "https://www.bitstamp.net/api/v2/ticker/btcusd/", _px("last")),
+    ("gemini", "https://api.gemini.com/v1/pubticker/btcusd", _px("last")),
+    ("binance_us", "https://api.binance.us/api/v3/ticker/price?symbol=BTCUSD", _px("price")),
+    ("coinbase", "https://api.exchange.coinbase.com/products/BTC-USD/ticker", _px("price")),
+]
 HEADERS = {"User-Agent": "kalshi-paper-bot/1.0", "Accept": "application/json"}
 try:
     from zoneinfo import ZoneInfo
@@ -100,8 +116,10 @@ except Exception:                       # p. ej. Windows sin la base de datos de
 
 LOCK = threading.Lock()
 
-# Mercados de 15 min que se pueden probar (Francisco, 15 dic 2026). "spot" = precio de referencia en Coinbase
-# (None = no hay precio gratis cada segundo: ahi solo corren las estrategias que miran solo a Kalshi, como E2).
+# Mercados de 15 min que se pueden probar (Francisco, 15 dic 2026). "spot" = par de referencia
+# para los mercados que lo usan (None = no hay precio gratis cada segundo: ahi solo corren las
+# estrategias que miran solo a Kalshi, como E2). En BTC el par ya no manda: desde la v2.2.1 la
+# referencia de BTC es el indice multibolsa (ver FUENTES_INDICE_BTC arriba).
 # "real" = si ese mercado puede usar dinero real (por defecto solo Bitcoin).
 MERCADOS_DEF = [
     {"id": "btc", "nombre": "Bitcoin", "serie": "KXBTC15M", "spot": "BTC-USD", "activo": True, "real": True},
@@ -587,6 +605,8 @@ class PaperBot:
         self.btc = None
         self.btc_hist = deque()          # (epoch, precio) ultimos 15 min
         self.spot = {}                   # mercado -> precio de referencia
+        self.indice = {"fuente": "indice multibolsa (aprox. del RTI de CF Benchmarks que usa Kalshi)",
+                       "componentes": 0, "bolsas": [], "ultima_buena": None, "respaldo": False}
         self.spot_hist = {"btc": self.btc_hist}
         self.basis = {}                  # mercado -> objetivo / precio de referencia al abrir la ventana (ajusta PAXG al oro)
         self.markets = {}                # ticker -> info para el panel
@@ -661,7 +681,45 @@ class PaperBot:
         guardar_seguro(STATE_PATH, json.dumps(st))
 
     # ---------- datos de mercado
+    def _fetch_indice_btc(self):
+        """v2.2.1: precio de referencia de BTC = MEDIANA de varias bolsas publicas a la vez
+        (aproximacion del RTI de CF Benchmarks con el que Kalshi liquida KXBTC15M).
+        Lectura valida: >= 3 precios y >= 2 que NO sean de Coinbase. Si no se logra, se
+        conserva la ultima lectura buena, se marca respaldo=True en el estado y se lanza
+        error para que quede en el registro (nunca se vuelve en silencio a Coinbase solo)."""
+        def una(f):
+            nombre, url, sacar = f
+            try:
+                return nombre, sacar(get_json(url, timeout=3))
+            except Exception:
+                return nombre, None
+        with ThreadPoolExecutor(len(FUENTES_INDICE_BTC)) as ex:
+            res = dict(ex.map(una, FUENTES_INDICE_BTC))
+        buenos = {k: v for k, v in res.items() if v and v > 0}
+        no_cb = [v for k, v in buenos.items() if k != "coinbase"]
+        if len(buenos) >= 3 and len(no_cb) >= 2:
+            vals = sorted(buenos.values())
+            n = len(vals)
+            px = vals[n // 2] if n % 2 else (vals[n // 2 - 1] + vals[n // 2]) / 2.0
+            t = time.time()
+            h = self.spot_hist.setdefault("btc", deque())
+            h.append((t, px))
+            while h and t - h[0][0] > 900:
+                h.popleft()
+            self.spot["btc"] = px
+            self.btc = px
+            self.indice = {"fuente": "indice multibolsa (aprox. del RTI de CF Benchmarks que usa Kalshi)",
+                           "componentes": len(buenos), "bolsas": sorted(buenos),
+                           "ultima_buena": t, "respaldo": False}
+            return px
+        self.indice = {**self.indice, "componentes": len(buenos), "bolsas": sorted(buenos),
+                       "respaldo": True}
+        raise RuntimeError(f"indice BTC sin lectura valida ({len(buenos)} bolsas, "
+                           f"{len(no_cb)} sin Coinbase); se conserva la ultima buena")
+
     def fetch_spot(self, mk):
+        if mk["id"] == "btc":
+            return self._fetch_indice_btc()
         prod = mk.get("spot")
         if not prod:
             return None
@@ -1489,6 +1547,10 @@ class PaperBot:
             return {
                 "ahora": now_utc().isoformat(), "inicio": self.started, "ultimo_ok": self.last_ok,
                 "btc": self.btc, "sigma": self.sigma_per_sec(), "mercados": list(self.markets.values()),
+                "indice": {"fuente": self.indice.get("fuente"), "componentes": self.indice.get("componentes", 0),
+                           "bolsas": self.indice.get("bolsas", []), "respaldo": self.indice.get("respaldo", False),
+                           "hace_seg": (round(time.time() - self.indice["ultima_buena"], 1)
+                                        if self.indice.get("ultima_buena") else None)},
                 "lista_mercados": self.lista_mercados(),
                 "abiertas": list(self.positions.values()), "cerradas": self.closed[-50:][::-1],
                 "estadisticas": self.stats(), "errores": list(self.errors)[-5:],
@@ -1818,7 +1880,7 @@ def guardar_mercados(body):
                 if not re.fullmatch(r"KX[A-Z0-9]{2,30}", serie):
                     raise ValueError("la serie de Kalshi va como KXGOLD15M")
                 if spot and not re.fullmatch(r"[A-Z0-9]{2,10}-[A-Z]{2,5}", spot):
-                    raise ValueError("el precio de Coinbase va como ETH-USD (o dejalo vacio)")
+                    raise ValueError("el par de referencia va como ETH-USD (o dejalo vacio)")
                 if any(x["serie"] == serie for x in ms):
                     raise ValueError("ese mercado ya esta en la lista")
                 base = re.sub(r"[^a-z0-9]", "", serie.lower().replace("kx", "").replace("15m", "")) or "m"
