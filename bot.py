@@ -261,6 +261,17 @@ NUEVAS = [
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "candado": 92, "candado_piso": None,
      "entrada_modo": "maker_bid1", "maker_ventana_seg": 30},
+    # M-007 (Muse, 18 dic 2026, v2.2.5): la madre favorito_espera SIN candado y con trailing
+    # de zona — la unica hipotesis que el estudio de reversa final vio ganar en diseno Y fuera
+    # de muestra sobre su base (trail5 · 92c · <=180 s: delta +$1.95 / +$38.61; totales OOS de
+    # la madre con trailing +$83.02 contra +$71.23 de M-001 con candado). Parametros CONGELADOS
+    # del estudio: no se re-ajustan. Entra en papel EN PARALELO a M-001 (control) para acumular
+    # el cabeza a cabeza EN VIVO con dias frescos. Solo papel: nunca entra en una ruta real.
+    {"id": "m_fav_zona", "nombre": "M-007 · Favorito con trailing de zona",
+     "descripcion": "La madre de M-001 (favorito 75-85c, faltan 9-11 min) SIN candado: aguanta a resultado, salvo que al final de la ventana el precio llegue a 92c faltando 3 min o menos: ahi se arma un stop que sigue al precio mas alto y vende si cae 5c bajo ese pico. Tras esa venta no vuelve a entrar en la misma ventana. Estudio de reversa final 18-dic: sobre la madre gano en diseno (+$1.95) y fuera de muestra (+$38.61); la madre con trailing hizo +$83.02 fuera de muestra contra +$71.23 de M-001 con candado. Parametros congelados del estudio; candidata en validacion EN VIVO con dias frescos, en paralelo a M-001 como control; solo papel.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
+     "zona_precio_c": 92, "zona_segundos": 180, "zona_distancia_c": 5},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -309,6 +320,12 @@ NOMBRES = {
                              "no persigue el precio. Estudio de ejecucion 18-dic: mejoro a M-001 en diseno "
                              "(+$131.98 vs +$97.36) y fuera de muestra (+$81.08 vs +$71.23). Candidata en "
                              "validacion con datos frescos; solo papel."),
+    "m_fav_zona": ("M-007 · Favorito con trailing de zona",
+                   "La madre de M-001 sin candado: aguanta a resultado, pero si faltando 3 min o menos "
+                   "el precio llega a 92c, se arma un stop que sigue al pico y vende si cae 5c bajo el; "
+                   "tras esa venta no reentra en la ventana. Parametros congelados del estudio de reversa "
+                   "final (trail5 · 92c · <=180 s): fuera de muestra la madre con trailing hizo +$83.02 "
+                   "contra +$71.23 de M-001. Corre en papel en paralelo a M-001 para el cabeza a cabeza en vivo."),
 }
 
 
@@ -608,6 +625,19 @@ def salidas_posicion(s, entrada):
     }
 
 
+def zona_posicion(s):
+    """v2.2.5: parametros del trailing de zona de la estrategia, tal cual: son
+    absolutos (precio en centavos, segundos para el cierre y distancia en
+    centavos bajo el pico) y NO dependen del precio de entrada, por eso no
+    pasan por real.niveles_salida. {} si la estrategia no usa trailing de zona.
+    La posicion guarda estos numeros al abrir, igual que los demas niveles."""
+    if not s.get("zona_precio_c"):
+        return {}
+    return {"zona_precio": float(s["zona_precio_c"]),
+            "zona_segundos": float(s.get("zona_segundos") or 180),
+            "zona_distancia": float(s.get("zona_distancia_c") or 0)}
+
+
 def en_horario_excluido(s):
     excl = s.get("horas_excluidas")
     if not excl:
@@ -640,6 +670,7 @@ class PaperBot:
         self.ordenes = {}                # "estrategia|ticker" -> orden limite de papel esperando fill (solo M-005; jamas dinero real)
         self.closed = []                 # operaciones cerradas
         self.traded = set()              # (estrategia, ticker) ya operados
+        self.zona_bloqueados = set()     # v2.2.5: (estrategia, ticker) que salieron por el trailing de zona: sin reentrada en esa ventana
         self.errors = deque(maxlen=20)
         self.last_ok = None
         self.started = now_utc().isoformat()
@@ -696,6 +727,7 @@ class PaperBot:
             self.ordenes = st.get("ordenes", {}) or {}
             self.closed = archivar_viejas(st.get("closed", []), "abierta")
             self.traded = set(tuple(x) for x in st.get("traded", []))
+            self.zona_bloqueados = set(tuple(x) for x in st.get("zona_bloqueados", []))
             self.next_id = st.get("next_id", 1)
             log(f"Estado recuperado: {len(self.positions)} abiertas, {len(self.closed)} cerradas")
         except Exception as e:
@@ -703,7 +735,8 @@ class PaperBot:
 
     def _save_state(self):
         st = {"positions": self.positions, "ordenes": self.ordenes, "closed": self.closed,
-              "traded": [list(x) for x in self.traded], "next_id": self.next_id}
+              "traded": [list(x) for x in self.traded],
+              "zona_bloqueados": [list(x) for x in self.zona_bloqueados], "next_id": self.next_id}
         guardar_seguro(STATE_PATH, json.dumps(st))
 
     # ---------- datos de mercado
@@ -1064,6 +1097,8 @@ class PaperBot:
             if not s.get("activa", True):
                 continue
             sid = s["id"]
+            if (sid, tk) in self.zona_bloqueados:
+                continue                     # v2.2.5: salio por el trailing de zona en esta ventana: no reentra (regla del estudio)
             # puede volver a entrar en la misma ventana, pero solo una operacion activa por modelo a la vez
             if any(x["estrategia"] == sid and x.get("mercado", "btc") == mid for x in self.positions.values()):
                 continue
@@ -1143,6 +1178,7 @@ class PaperBot:
             "vender": sal["vender"], "stop_max_c": sal["stop_max_c"],
             "candado": sal["candado"], "candado_piso": sal["candado_piso"],
             "niveles": sal["niveles"], "dist": sal["dist"],
+            **zona_posicion(s),   # v2.2.5: trailing de zona, si la estrategia lo usa
             "abierta": now_utc().isoformat(), "cierre_mercado": close.isoformat(),
             "dia": today_et(), "prob_modelo": p, "ruta": [], "bid": None, "esperando_resultado": False,
         }
@@ -1232,6 +1268,7 @@ class PaperBot:
             "vender": sal["vender"], "stop_max_c": sal["stop_max_c"],
             "candado": sal["candado"], "candado_piso": sal["candado_piso"],
             "niveles": sal["niveles"], "dist": sal["dist"],
+            **zona_posicion(s),   # v2.2.5: trailing de zona, si la estrategia lo usa
             "abierta": now_utc().isoformat(),
             "cierre_mercado": o["cierre_mercado"],
             "dia": today_et(), "prob_modelo": o.get("prob_modelo"), "ruta": [], "bid": None,
@@ -1282,6 +1319,31 @@ class PaperBot:
             if esc_s.get("tipo") == "adelanto" and bid is not None and self._giro_adelanto(esc_s, tk, pos["lado"]):
                 self._close(pid, bid, "BTC se volteo (giro de tendencia)", fee(pos["contratos"], bid))
                 continue
+            # v2.2.5: trailing de zona (M-007; estudio de reversa final, mismas reglas que
+            # su motor: se arma SOLO en un tick con bid >= zona_precio Y <= zona_segundos
+            # para el cierre; desde ahi el piso sigue al bid mas alto alcanzado menos
+            # zona_distancia, y si el bid toca el piso vende AL BID de ese tick). Tras
+            # salir por esta regla, la estrategia no reentra en esta ventana
+            # (zona_bloqueados, persistido en el estado). La posicion trae los parametros
+            # guardados al abrir; las abiertas con versiones anteriores caen a la
+            # estrategia en vivo, como el candado.
+            zp = pos.get("zona_precio") or esc_s.get("zona_precio_c")
+            if zp and bid is not None:
+                quedan = (parse_time(pos["cierre_mercado"]) - now).total_seconds()
+                zseg = float(pos.get("zona_segundos") or esc_s.get("zona_segundos") or 180)
+                zdist = float(pos["zona_distancia"] if pos.get("zona_distancia") is not None
+                              else (esc_s.get("zona_distancia_c") or 0))
+                if not pos.get("zona_armada") and bid >= zp and 0 < quedan <= zseg:
+                    pos["zona_armada"] = True
+                    pos["zona_max"] = bid
+                if pos.get("zona_armada"):
+                    pos["zona_max"] = max(pos.get("zona_max") or 0, bid)
+                    pos["piso_zona"] = pos["zona_max"] - zdist
+                    if bid <= pos["piso_zona"]:
+                        self.zona_bloqueados.add((pos["estrategia"], tk))
+                        self._close(pid, bid, f"trailing de zona (pico {pos['zona_max']:.0f}c, piso {pos['piso_zona']:.0f}c)",
+                                    fee(pos["contratos"], bid))
+                        continue
             smx = pos["stop_max_c"] if "stop_max_c" in pos else esc_s.get("stop_desde_max_c")
             if smx and bid is not None:
                 pos["max_bid"] = max(pos.get("max_bid") or pos["entrada"], bid)
@@ -1697,7 +1759,7 @@ class PaperBot:
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
-                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "candado_pct", "candado_piso", "candado_piso_pct", "caida_min", "meta_c", "vender_en_c", "vender_pct", "stop_desde_max_c", "stop_desde_max_pct", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
+                                                                     "precio_min", "precio_max", "seg_min", "seg_max", "candado", "candado_pct", "candado_piso", "candado_piso_pct", "zona_precio_c", "zona_segundos", "zona_distancia_c", "caida_min", "meta_c", "vender_en_c", "vender_pct", "stop_desde_max_c", "stop_desde_max_pct", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
                                                                      "ventana_seg", "mov_min", "salida_seg", "giro_min")}
                                             for s in self.cfg.get("estrategias", [])]},
             }
@@ -1750,6 +1812,7 @@ PARAMS = {
     "stop_c": ("num", 0, 99), "meta_c": ("num", 0, 99), "vender_en_c": ("num", 0, 99), "stop_desde_max_c": ("num", 0, 99), "candado": ("num", 0, 99),
     "vender_pct": ("num", 0, 500), "stop_desde_max_pct": ("num", 0, 99),   # v2.2.4: gemelos en % (mandan sobre los centavos)
     "candado_pct": ("num", 0, 500), "candado_piso": ("num", 0, 99), "candado_piso_pct": ("num", -99, 500),
+    "zona_precio_c": ("num", 0, 99), "zona_segundos": ("num", 0, 900), "zona_distancia_c": ("num", 0, 99),   # v2.2.5: trailing de zona
     "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
     "reentrada": ("bool", 0, 1), "reentrada_seg_min": ("num", 0, 900),
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
@@ -1799,6 +1862,12 @@ def aplicar_a_abiertas(s):
             pos["vender"], pos["stop_max_c"] = sal["vender"], sal["stop_max_c"]
             pos["candado"], pos["candado_piso"] = sal["candado"], sal["candado_piso"]
             pos["niveles"], pos["dist"] = sal["niveles"], sal["dist"]
+            zp = zona_posicion(s)   # v2.2.5: el trailing de zona tambien se refresca al guardar
+            for k in ("zona_precio", "zona_segundos", "zona_distancia"):
+                if k in zp:
+                    pos[k] = zp[k]
+                else:
+                    pos.pop(k, None)
             n += 1
         if n:
             BOT._save_state()

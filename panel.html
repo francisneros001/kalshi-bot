@@ -339,7 +339,7 @@ window.zonasSVG = function (X, Y, x0, x1, m, ests, poss) {   // X(ms)->px, Y(pro
     g += `<text x="${fin ? Math.min(x1, G.r) - 3 : G.x + 3}" y="${G.y + 11}" text-anchor="${fin ? "end" : "start"}" font-size="10" font-weight="700" fill="${G.col}">${t}</text>`; }
   for (const p of poss || []) {
     const toY = v => p.lado === "no" ? 1 - v / 100 : v / 100, n = nm(p) || p.estrategia || "";
-    for (const [v, col, t] of [[p.entrada, "#ffffff", "Entrada"], [p.meta, "#36c77a", "Meta"], [p.stop, "#e0566b", "Stop"], [p.piso, "#f0b44c", "Stop escalón"], [p.stop_manual, "#ff6b63", "Stop manual"]]) {
+    for (const [v, col, t] of [[p.entrada, "#ffffff", "Entrada"], [p.meta, "#36c77a", "Meta"], [p.stop, "#e0566b", "Stop"], [p.piso, "#f0b44c", "Stop escalón"], [p.piso_zona, "#b388ff", "Piso zona"], [p.stop_manual, "#ff6b63", "Stop manual"]]) {
       if (!v) continue; const y = Y(toY(v));
       g += `<line x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="1.5" ${t === "Entrada" ? "" : 'stroke-dasharray="5 3"'} opacity=".9"/><text x="${x1 - 3}" y="${y - 4}" text-anchor="end" font-size="10" font-weight="700" fill="${col}">${n} · ${t} ${Math.round(v)}¢ ${p.lado === "no" ? "NO" : "SÍ"}</text>`;
     }
@@ -403,6 +403,7 @@ function rangeBar(p) {
   mark(p.stop, "#ff6b63", "", false);
   mark(p.stop_manual, "#ff6b63", "stop " + (p.stop_manual ? Math.round(p.stop_manual) + "¢" : ""), true);
   mark(p.piso, "#f0b44c", "", true);
+  mark(p.piso_zona, "#b388ff", "", true);
   mark(p.meta, "#2fbf71", "", true);
   mark(p.entrada, "#ffffff", "entrada " + Math.round(p.entrada) + "¢", false);
   const vt = venderDe(p);
@@ -418,7 +419,7 @@ function chart(p) {
   const t0 = pts.length ? pts[0][0] : Date.parse(p.abierta) / 1000;
   const t1 = Math.max(Date.parse(p.cierre_mercado) / 1000, pts.length ? pts[pts.length-1][0] : t0 + 1);
   const vt = venderDe(p);   // venta automatica: el nivel resuelto al abrir (95c / 97c o el % en c)
-  const lv = [p.entrada, p.stop, p.meta, p.piso, vt, p.stop_manual, niveles(p).find(e => !p.piso || e > p.piso)].filter(v => v != null);
+  const lv = [p.entrada, p.stop, p.meta, p.piso, p.piso_zona, vt, p.stop_manual, niveles(p).find(e => !p.piso || e > p.piso)].filter(v => v != null);
   let lo = Math.min(...pts.map(q => q[1]), ...lv) - 4, hi = Math.max(...pts.map(q => q[1]), ...lv) + 4;
   lo = Math.max(0, Math.floor(lo / 5) * 5); hi = Math.min(100, Math.ceil(hi / 5) * 5);
   const X = t => L + (t - t0) / ((t1 - t0) || 1) * (W - L - R);
@@ -435,6 +436,7 @@ function chart(p) {
   line(p.stop, "#ff6b63", "stop", true);
   line(p.meta, "#2fbf71", "meta", true);
   line(p.piso, "#f0b44c", "stop", true);
+  line(p.piso_zona, "#b388ff", "piso zona", true);
   if (p.stop_manual) line(p.stop_manual, "#ff6b63", "stop manual", true);
   if (vt) g += `<line x1="${L}" x2="${W-R}" y1="${Y(vt)}" y2="${Y(vt)}" stroke="#5fe39a" stroke-width="1.6" stroke-dasharray="1.5 3" stroke-linecap="round"/><text x="${L+2}" y="${Y(vt)-3}" fill="#5fe39a" font-size="10">vende solo en ${Math.round(vt)}¢</text>`;
   const sig = niveles(p).find(e => !p.piso || e > p.piso);
@@ -457,10 +459,12 @@ function posCard(p, o) {
   const chips = [];
   if (p.stop) chips.push(`<span class="chip" style="color:#ff8a83">Stop ${c(p.stop)}</span>`);
   if (p.piso) chips.push(`<span class="chip" style="color:#f0b44c">Stop escalón ${c(p.piso)}</span>`);
+  if (p.piso_zona != null) chips.push(`<span class="chip" style="color:#b388ff">Trailing de zona armado · piso ${c(p.piso_zona)}</span>`);
+  else if (p.zona_precio) chips.push(`<span class="chip" style="color:#b388ff">Trailing de zona: se arma a ${c(p.zona_precio)} al final</span>`);
   if (p.meta) chips.push(`<span class="chip" style="color:#7be0a6">Meta ${c(p.meta)}</span>`);
   const esc2 = niveles(p).filter(e => !p.piso || e > p.piso);
   if (esc2.length) chips.push(`<span class="chip" style="color:#7be0a6">Próximos stops en ${esc2.slice(0, 3).map(e => Math.round(e) + "¢").join(" / ")}${esc2.length > 3 ? " …" : ""}</span>`);
-  if (!p.stop && !p.piso && !p.meta) chips.push(`<span class="chip">Sin meta ni stop: espera el resultado</span>`);
+  if (!p.stop && !p.piso && !p.meta && !p.zona_precio) chips.push(`<span class="chip">Sin meta ni stop: espera el resultado</span>`);
   return `<div class="pcard ${k}">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
       <div><b>${lado(p.lado)}</b> ${o.real ? '<span class="pill bad">REAL</span>' : ""}<div class="note">${esc(o.nombre)}</div></div>
@@ -601,6 +605,7 @@ const PRABIERTO = new Set();
 // [clave, etiqueta, escala] escala 100 = se muestra en puntos (0.05 -> 5)
 const PR_COMUN = [["precio_min", "Precio mín. para entrar, en ¢ (precio_min)"], ["precio_max", "Precio máx. para entrar, en ¢ (precio_max)"], ["seg_min", "Deja de entrar cuando falten, seg (seg_min)"], ["seg_max", "Solo entra si faltan como máx., seg (seg_max)"],
   ["horas_excluidas", "Horas sin operar, hora NY (horas_excluidas)"], ["stop_c", "Stop fijo bajo la entrada, ¢ (stop_c)"], ["meta_c", "Meta fija sobre la entrada, ¢ (meta_c)"], ["vender_en_c", "Venta automática si el precio llega a, ¢ (vender_en_c)"], ["vender_pct", "Venta automática si el precio sube, % sobre la entrada (vender_pct)"], ["stop_desde_max_c", "Stop bajo el precio más alto, ¢ (stop_desde_max_c)"], ["stop_desde_max_pct", "Stop bajo el precio más alto, % de la entrada (stop_desde_max_pct)"], ["candado", "Candado: llega a ¢ y vuelve, vende (candado)"], ["candado_pct", "Candado: llega a +% sobre la entrada y vuelve, vende (candado_pct)"], ["candado_piso", "Candado: vende si vuelve a este precio, ¢ (candado_piso)"], ["candado_piso_pct", "Candado: vende si vuelve a, % sobre la entrada (candado_piso_pct)"],
+  ["zona_precio_c", "Trailing de zona: se arma si el precio llega a, ¢ (zona_precio_c)"], ["zona_segundos", "Trailing de zona: solo si faltan, seg (zona_segundos)"], ["zona_distancia_c", "Trailing de zona: vende ¢ bajo el pico (zona_distancia_c)"],
   ["escalones", "Escalones de stop, ¢ (escalones)"], ["trailing_inicio_c", "Stop que sube: 1.er nivel a +¢ de la entrada (trailing.inicio_c)"], ["trailing_inicio_pct", "Stop que sube: 1.er nivel a +% sobre la entrada (trailing.inicio_pct)"], ["trailing_paso_c", "Stop que sube: un nivel cada +¢ (trailing.paso_c)"], ["trailing_paso_pct", "Stop que sube: un nivel cada +% (trailing.paso_pct)"], ["trailing_dist_c", "Stop que sube: vende ¢ bajo el nivel (trailing.distancia_c)"], ["trailing_dist_pct", "Stop que sube: vende un % de la entrada bajo el nivel (trailing.distancia_pct)"], ["salida_tiempo", "Stop por tiempo (salida_tiempo)"], ["reentrada", "Permitir re-entrar en la misma ventana (reentrada)"], ["reentrada_seg_min", "Re-entrada solo si faltan, seg (reentrada_seg_min)"]];
 const PR_TIPO = {modelo: [["ventaja_min", "Ventaja mínima del modelo, puntos (ventaja_min)", 100]],
   rebote: [["caida_min", "Caída o subida mínima, ¢ (caida_min)"], ["ventana_seg", "…medida en estos seg (ventana_seg)"]],
@@ -623,6 +628,9 @@ const AYUDAS = {
   candado_pct: "El tope del candado como % sobre tu entrada: entras a 80 con 15% y el candado se arma en 92¢; si después vuelve al piso, vende. Si este % tiene valor, manda sobre el candado en ¢.",
   candado_piso: "Con candado: el precio al que tiene que volver el bid después de tocar el tope para vender. Vacío: vuelve a tu precio de entrada. Si el piso en % tiene valor, manda el %.",
   candado_piso_pct: "Ese mismo precio de vuelta del candado, como % sobre tu entrada: 0% = tu entrada; −5% = 5% bajo tu entrada (entras a 80 y vende si vuelve a 76¢). Si este % tiene valor, manda sobre el piso en ¢.",
+  zona_precio_c: "Trailing de zona (M-007): un stop que SOLO puede armarse al final de la ventana, cuando el bid llega a este precio faltando los segundos de abajo o menos. Vacío o 0: sin trailing de zona.",
+  zona_segundos: "El trailing de zona solo se arma si al llegar el bid al precio de arriba faltan estos segundos o menos para el cierre (180 = últimos 3 min). Si el precio llega antes, no se arma.",
+  zona_distancia_c: "Ya armado el trailing de zona, el piso queda estos ¢ bajo el precio más alto alcanzado desde que se armó, y sube con él; si el bid toca el piso, vende todo al bid. Tras esa venta la estrategia no vuelve a entrar en la misma ventana.",
   escalones: "Precios separados por comas, ej. «85, 95»: cuando el bid alcanza un escalón, el stop sube a ese nivel y vende si el bid baja de él. El stop solo sube, nunca baja. Los escalones van solo en ¢: son precios exactos, no tienen forma en %.",
   trailing_inicio_c: "Primer nivel del stop que sube: entrada + estos ¢ (entras a 75 con 5: nivel en 80; si el bid lo alcanza, el stop queda en 80). Más alto: el stop arranca más tarde. Si el inicio en % tiene valor, el stop que sube trabaja en %.",
   trailing_inicio_pct: "Primer nivel del stop que sube, como % sobre tu entrada: entras a 80 con 10% y el nivel queda en 88¢. Si este % tiene valor, el stop que sube trabaja en % y manda sobre los ¢.",
@@ -964,7 +972,7 @@ function posHTML(p, real) {
    <div class="rng" style="background:linear-gradient(90deg,var(--dn) 0 ${x(p.entrada)}%,var(--up) 0)"><b style="left:calc(${x(p.bid ?? p.entrada)}% - 2px)"></b></div>
    <div class="mut" style="display:flex;justify-content:space-between;font-size:12px"><span>0¢</span><span>Entrada ${ct(p.entrada)}</span><span>100¢</span></div>
    <div class="row"><span>Lado</span><b>${lbl(p.lado)} ×${p.contratos}</b></div><div class="row"><span>Venta ahora</span><b class="num">${ct(p.bid)}</b></div>
-   <div class="row"><span>Salida</span><b>${p.stop_manual ? "stop manual " + ct(p.stop_manual) : p.piso ? "stop que sube · nivel " + ct(p.piso) : p.stop ? "stop " + ct(p.stop) : "espera el resultado"}</b></div><div class="row"><span>Cierra en</span><b class="num">${p.esperando_resultado ? (window.textoEspera ? window.textoEspera(p) : "esperando resultado") : (left / 60 | 0) + ":" + String(left % 60).padStart(2, "0")}</b></div>${window.stopCtl ? window.stopCtl(real ? "real" : "papel", p, "ib") : ""}</div>`;
+   <div class="row"><span>Salida</span><b>${p.stop_manual ? "stop manual " + ct(p.stop_manual) : p.piso_zona != null ? "trailing de zona · piso " + ct(p.piso_zona) : p.piso ? "stop que sube · nivel " + ct(p.piso) : p.stop ? "stop " + ct(p.stop) : p.zona_precio ? "trailing de zona a " + ct(p.zona_precio) + " al final" : "espera el resultado"}</b></div><div class="row"><span>Cierra en</span><b class="num">${p.esperando_resultado ? (window.textoEspera ? window.textoEspera(p) : "esperando resultado") : (left / 60 | 0) + ":" + String(left % 60).padStart(2, "0")}</b></div>${window.stopCtl ? window.stopCtl(real ? "real" : "papel", p, "ib") : ""}</div>`;
 }
 function badge(d, s, m, rp, pp) {
   const P = rp || pp;
