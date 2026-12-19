@@ -47,6 +47,11 @@
   .sm { padding:4px 10px; font-size:12px; }
   .stopb { min-height:38px; padding:8px 14px; font-size:13px; }   /* v2.2.15: botones de stop de la tarjeta con area de clic generosa; el handler va en el boton entero y su contenido es solo texto */
   .pcard { border:2px solid var(--line); border-radius:10px; padding:12px 14px; transition:background .3s,border-color .3s; }
+  /* v2.2.21: cada tarjeta de posicion lleva su mapa a la derecha, en la misma fila */
+  .posrow { display:flex; gap:12px; align-items:flex-start; grid-column:1 / -1; }
+  .posrow .poscol { flex:1 1 52%; min-width:320px; }
+  .posrow .posmap { flex:1 1 48%; min-width:300px; background:#171b23; border:1px solid var(--line); border-radius:10px; padding:8px; }
+  @media (max-width:900px) { .posrow { flex-direction:column; } .posrow .poscol, .posrow .posmap { min-width:0; width:100%; } }
   .pcard.up { background:#12301f; border-color:#2fbf71; } .pcard.dn { background:#3a1716; border-color:#e5534b; } .pcard.eq { background:#1b2028; }
   .pnlbig { font-size:30px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; }
   .pcard.up .pnlbig { color:#5fe39a; } .pcard.dn .pnlbig { color:#ff8a83; }
@@ -519,6 +524,39 @@ function atlasMeter(p, left) {
   <div class="prow"><span>Diferencia</span><b style="color:${vende ? "#ff8a83" : "#7be0a6"}">${dif >= 0 ? "+" : ""}${dif.toFixed(1)}¢ → ${vende ? "zona VENDE" : "zona AGUANTA"}</b></div>
   </div>`;
 }
+// v2.2.21: cada tarjeta de posicion lleva a su derecha el mapa de SU ventana
+// (idea de Francisco: «Cada tarjeta tendra su respectivo mapa a un lado» y «que
+// contiene su estrategia»). La tarjeta (posCard) no se toca por dentro: solo se
+// envuelve en una fila con el mapa a la derecha (~200 px, el tamano acordado).
+// Si dos posiciones comparten ventana, cada tarjeta muestra el mapa de esa
+// ventana junto a ella.
+function filaPos(p, cardHTML, tipo) {
+  return `<div class="posrow"><div class="poscol">${cardHTML}</div><div class="posmap"><div class="note"><b>Mapa de su ventana</b> · ${esc(p.ticker)}</div><svg class="mapaPos" data-tipo="${tipo}" data-pos="${esc(p.id)}" data-tk="${esc(p.ticker)}" style="width:100%;height:200px;display:block"></svg><div class="note">Azul = precio del SÍ en Kalshi (el NO es 100 − SÍ) · Verde/rojo = zona de compra de SU estrategia · Líneas = su entrada, meta y stop</div></div></div>`;
+}
+// Dibuja los mapas por tarjeta ya insertados en el DOM: en cada uno, la
+// estrategia duena de la posicion es la protagonista — a zonasSVG se le pasa
+// SOLO esa estrategia (sus zonas de compra) y SOLO esa posicion (sus lineas
+// de entrada, meta y stop). Nota tecnica: zonasSVG solo pinta bandas de
+// estrategias de tipo «favorito»; para una posicion del modelo se le pasa una
+// COPIA de presentacion de su estrategia con el tipo ajustado, para que pinte
+// su banda (50-64c) con el mismo estilo. La estrategia real no se toca, y los
+// mapas compartidos (arriba y abajo) quedan como estaban.
+function dibujarMapasPosiciones(d) {
+  if (!window.zonasSVG) return;
+  const ests = d.ajustes?.estrategias || [], mercados = d.mercados || [];
+  document.querySelectorAll("svg.mapaPos").forEach(sv => {
+    const tk = sv.getAttribute("data-tk"), tipo = sv.getAttribute("data-tipo"), pid = sv.getAttribute("data-pos");
+    const poss = tipo === "real" ? (d.real?.abiertas || []) : (d.abiertas || []);
+    const p = poss.find(x => String(x.id) === pid);
+    if (!p) return;
+    let m = mercados.find(x => x.ticker === tk);
+    if (!m && p.cierre_mercado) m = {ticker: tk, mercado: p.mercado || "btc", mercado_nombre: p.mercado_nombre || "", seg_restantes: (Date.parse(p.cierre_mercado) - Date.now()) / 1000, cerrada: true};
+    if (!m) return;
+    const s = ests.find(e => e.id === p.estrategia);
+    const propias = s ? [s.tipo === "modelo" ? {...s, tipo: "favorito"} : s] : ests;
+    dibVentana(sv, m, propias, [{...p, nombre: NOMBRES[p.estrategia] || p.nombre || p.estrategia}]);
+  });
+}
 function posCard(p, o) {
   // o: {real, nombre, pnl, left, boton}
   const pnl = o.pnl, costo = p.contratos * p.entrada / 100;
@@ -635,8 +673,8 @@ async function refresh() {
   if (!pressEnCurso()) $("open").innerHTML = d.abiertas.length ? d.abiertas.map(p => {
     const left = (new Date(p.cierre_mercado) - now) / 1000;
     const unr = p.bid != null ? p.contratos * (p.bid - p.entrada) / 100 : null;
-    return posCard(p, {nombre: p.nombre, pnl: unr, left,
-      boton: p.esperando_resultado ? "" : `<button class="sm" onclick="cerrar('papel','${p.id}')">Cerrar ahora a ${c(p.bid)}</button>`});
+    return filaPos(p, posCard(p, {nombre: p.nombre, pnl: unr, left,
+      boton: p.esperando_resultado ? "" : `<button class="sm" onclick="cerrar('papel','${p.id}')">Cerrar ahora a ${c(p.bid)}</button>`}), "papel");
   }).join("") : '<p class="mut">Ninguna posición abierta.</p>';
 
   // mercados
@@ -676,6 +714,7 @@ async function refresh() {
   $("errs").innerHTML = d.errores.map(esc).join("<br>");
   for (const s of d.estadisticas) NOMBRES[s.id] = s.nombre;
   renderReal(d.real);
+  dibujarMapasPosiciones(d);   // v2.2.21: el mapa de cada tarjeta, con su estrategia protagonista
   const daj = $("drAj"); if (daj && daj.open !== DRAJ) daj.open = DRAJ;   // v2.2.13: el colapso de ajustes de dinero real sobrevive a los refrescos
   const dre = $("drRes"); if (dre && dre.open !== DRRES) dre.open = DRRES;   // v2.2.18: el colapso de resultados reales sobrevive a los refrescos
   renderCuenta(d);
@@ -939,8 +978,8 @@ function renderReal(r) {
     const vend = (p.vendidos_meta || 0) + (p.ventas || []).reduce((a, x) => a + x[0], 0);
     const aviso = (vend ? `<div class="note">${vend} contratos ya vendidos</div>` : "")
       + (p.meta && !p.orden_venta && !vend ? '<div class="note neg">Sin orden de venta en Kalshi: revísala.</div>' : "");
-    return posCard(p, {real: true, nombre: NOMBRES[p.estrategia] || p.estrategia, pnl: p.pnl_abierto, left,
-      boton: aviso + (left > 0 ? `<button class="sm danger" onclick="cerrar('real','${p.id}')">Vender ahora a ${c(p.bid)}</button>` : "")});
+    return filaPos(p, posCard(p, {real: true, nombre: NOMBRES[p.estrategia] || p.estrategia, pnl: p.pnl_abierto, left,
+      boton: aviso + (left > 0 ? `<button class="sm danger" onclick="cerrar('real','${p.id}')">Vender ahora a ${c(p.bid)}</button>` : "")}), "real");
   }).join("") : '<p class="mut">Ninguna posición real abierta.</p>';
 
   let t = `<tr><th>Hora</th><th>Estrategia</th><th>Lado</th><th>Contratos</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>P&L</th></tr>`;
