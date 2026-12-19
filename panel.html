@@ -51,6 +51,13 @@
   .posrow { display:flex; gap:12px; align-items:flex-start; grid-column:1 / -1; }
   .posrow .poscol { flex:1 1 52%; min-width:320px; }
   .posrow .posmap { flex:1 1 48%; min-width:300px; background:#171b23; border:1px solid var(--line); border-radius:10px; padding:8px; }
+  /* v2.2.25: cuadro compacto con la cuenta SOLO de la estrategia de la tarjeta, bajo su mapa */
+  .posbox { margin-top:8px; background:#10141d; border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .pbfig { display:flex; gap:6px; flex-wrap:wrap; }
+  .pbfig > div { flex:1 1 17%; min-width:72px; background:#171b23; border-radius:6px; padding:4px 6px; display:flex; flex-direction:column; }
+  .pbfig span { font-size:10.5px; color:var(--mut); white-space:nowrap; }
+  .pbfig b { font-size:14px; white-space:nowrap; }
+  .pbrow { display:flex; justify-content:space-between; gap:8px; font-size:12px; padding:2px 0; border-top:1px solid rgba(255,255,255,.06); }
   @media (max-width:900px) { .posrow { flex-direction:column; } .posrow .poscol, .posrow .posmap { min-width:0; width:100%; } }
   .pcard.up { background:#12301f; border-color:#2fbf71; } .pcard.dn { background:#3a1716; border-color:#e5534b; } .pcard.eq { background:#1b2028; }
   .pnlbig { font-size:30px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; }
@@ -539,8 +546,44 @@ function atlasMeter(p, left) {
 // envuelve en una fila con el mapa a la derecha (~200 px, el tamano acordado).
 // Si dos posiciones comparten ventana, cada tarjeta muestra el mapa de esa
 // ventana junto a ella.
-function filaPos(p, cardHTML, tipo) {
-  return `<div class="posrow"><div class="poscol">${cardHTML}</div><div class="posmap"><div class="note"><b>Mapa de su ventana</b> · ${esc(p.ticker)}</div><svg class="mapaPos" data-tipo="${tipo}" data-pos="${esc(p.id)}" data-tk="${esc(p.ticker)}" style="width:100%;height:200px;display:block"></svg><div class="note">Azul = precio del SÍ en Kalshi (el NO es 100 − SÍ) · Verde/rojo = zona de compra de SU estrategia · Líneas = su entrada, meta y stop</div></div></div>`;
+// v2.2.25: debajo del mapa de cada tarjeta, un cuadro compacto SOLO con la
+// cuenta de la estrategia de esa posicion (pedido de Francisco: aprovechar el
+// espacio libre de la columna derecha; el detalle completo y combinado sigue
+// abajo, intacto). Las cifras salen de los MISMOS registros que ya alimentan
+// las estadisticas por estrategia y las cerradas del panel: el renglon total
+// de estadisticas (el servidor suma ganado/perdido de los mismos registros en
+// stats()/_stats(), v2.2.25) y la lista de cerradas servida; el «abierto
+// ahora» suma el mismo P&L flotante que muestran las tarjetas de esa
+// estrategia (papel: contratos x (bid - entrada)/100, como en la tarjeta y en
+// la sesion del servidor; real: pnl_abierto). Solo presentacion.
+function cuadroEstrategia(p, tipo, src) {
+  const esPapel = tipo !== "real";
+  const est = (src.estadisticas || []).find(e => e.id === p.estrategia);
+  let n = 0, gan = 0, per = 0, neto = 0;
+  if (est && est.total && est.total.ganado != null) {
+    n = est.total.operaciones; gan = est.total.ganado; per = est.total.perdido; neto = est.total.pnl;
+  } else {   // respaldo (servidor sin ganado/perdido): los mismos registros servidos en cerradas
+    const mias = (src.cerradas || []).filter(x => x.estrategia === p.estrategia);
+    n = mias.length;
+    gan = mias.filter(x => x.pnl > 0).reduce((a, x) => a + x.pnl, 0);
+    per = mias.filter(x => x.pnl <= 0).reduce((a, x) => a + x.pnl, 0);
+    neto = gan + per;
+  }
+  let abierto = 0;
+  for (const q of (src.abiertas || [])) {
+    if (q.estrategia !== p.estrategia) continue;
+    abierto += esPapel ? q.contratos * ((q.bid ?? q.entrada) - q.entrada) / 100 : (q.pnl_abierto || 0);
+  }
+  const hm = iso => iso ? new Date(iso).toLocaleTimeString("es-US", {hour: "2-digit", minute: "2-digit"}) : "—";
+  const ult = (src.cerradas || []).filter(x => x.estrategia === p.estrategia).slice(0, 5);
+  const filas = ult.length ? ult.map(x => `<div class="pbrow"><span>${hm(x.cerrada)} · ${x.lado === "yes" ? "SÍ" : "NO"} · ${c(x.entrada)}→${c(x.salida)}</span><b class="${cls(x.pnl)}">${money(x.pnl)}</b></div>`).join("")
+    : '<div class="note">Sin operaciones cerradas todavía.</div>';
+  return `<div class="posbox"><div class="note" style="margin:0 0 4px"><b>Su cuenta en ${esPapel ? "papel" : "real"}</b> · solo esta estrategia (total)</div>
+  <div class="pbfig"><div><span>Cerradas</span><b>${n}</b></div><div><span>Ganado</span><b class="pos">${money(gan)}</b></div><div><span>Perdido</span><b class="neg">${money(per)}</b></div><div><span>Neto</span><b class="${cls(neto)}">${money(neto)}</b></div><div><span>Abierto ahora</span><b class="${cls(abierto)}">${money(abierto)}</b></div></div>
+  <div class="note" style="margin:6px 0 2px">Últimas cerradas de esta estrategia</div>${filas}</div>`;
+}
+function filaPos(p, cardHTML, tipo, cuadroHTML) {
+  return `<div class="posrow"><div class="poscol">${cardHTML}</div><div class="posmap"><div class="note"><b>Mapa de su ventana</b> · ${esc(p.ticker)}</div><svg class="mapaPos" data-tipo="${tipo}" data-pos="${esc(p.id)}" data-tk="${esc(p.ticker)}" style="width:100%;height:200px;display:block"></svg><div class="note">Azul = precio del SÍ en Kalshi (el NO es 100 − SÍ) · Verde/rojo = zona de compra de SU estrategia · Líneas = su entrada, meta y stop</div>${cuadroHTML || ""}</div></div>`;
 }
 // Dibuja los mapas por tarjeta ya insertados en el DOM: en cada uno, la
 // estrategia duena de la posicion es la protagonista — a zonasSVG se le pasa
@@ -697,7 +740,7 @@ async function refresh() {
     const left = (new Date(p.cierre_mercado) - now) / 1000;
     const unr = p.bid != null ? p.contratos * (p.bid - p.entrada) / 100 : null;
     return filaPos(p, posCard(p, {nombre: p.nombre, pnl: unr, left,
-      boton: p.esperando_resultado ? "" : `<button class="sm" onclick="cerrar('papel','${p.id}')">Cerrar ahora a ${c(p.bid)}</button>`}), "papel");
+      boton: p.esperando_resultado ? "" : `<button class="sm" onclick="cerrar('papel','${p.id}')">Cerrar ahora a ${c(p.bid)}</button>`}), "papel", cuadroEstrategia(p, "papel", d));
   }).join("") : '<p class="mut">Ninguna posición abierta.</p>';
 
   // mercados
@@ -1002,7 +1045,7 @@ function renderReal(r) {
     const aviso = (vend ? `<div class="note">${vend} contratos ya vendidos</div>` : "")
       + (p.meta && !p.orden_venta && !vend ? '<div class="note neg">Sin orden de venta en Kalshi: revísala.</div>' : "");
     return filaPos(p, posCard(p, {real: true, nombre: NOMBRES[p.estrategia] || p.estrategia, pnl: p.pnl_abierto, left,
-      boton: aviso + (left > 0 ? `<button class="sm danger" onclick="cerrar('real','${p.id}')">Vender ahora a ${c(p.bid)}</button>` : "")}), "real");
+      boton: aviso + (left > 0 ? `<button class="sm danger" onclick="cerrar('real','${p.id}')">Vender ahora a ${c(p.bid)}</button>` : "")}), "real", cuadroEstrategia(p, "real", r));
   }).join("") : '<p class="mut">Ninguna posición real abierta.</p>';
 
   let t = `<tr><th>Hora</th><th>Estrategia</th><th>Lado</th><th>Contratos</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>P&L</th></tr>`;

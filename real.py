@@ -804,6 +804,11 @@ class RealTrader:
                 row[label] = {"operaciones": len(items),
                               "aciertos_pct": round(100 * len(wins) / len(items)) if items else None,
                               "pnl": round(sum(c["pnl"] for c in items), 2),
+                              # v2.2.25: sumas ganado/perdido de las MISMAS listas
+                              # wins/losses (paridad con bot.py: el cuadro por
+                              # estrategia de las tarjetas reales las lee de aqui)
+                              "ganado": round(sum(wins), 2),
+                              "perdido": round(sum(losses), 2),
                               "ganancia_media": round(sum(wins) / len(wins), 2) if wins else None,
                               "perdida_media": round(sum(losses) / len(losses), 2) if losses else None}
             days = {}
