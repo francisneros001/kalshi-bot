@@ -38,6 +38,12 @@
   input[type=number], input[type=text], textarea { background:#0f1318; color:var(--tx); border:1px solid var(--line); border-radius:6px; padding:5px 7px; font:inherit; }
   input[type=number] { width:90px; } textarea { width:100%; min-height:70px; font-family:monospace; font-size:12px; }
   .row { display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin:6px 0; }
+  /* v2.2.14: parametros de cada estrategia en una rejilla densa — el bloque entero cabe en una pantalla */
+  .prgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(252px,1fr)); gap:3px 14px; margin:4px 0 2px; }
+  .prgrid label { display:flex; align-items:center; gap:5px; font-size:12px; line-height:1.25; white-space:normal; margin:0; }
+  .prgrid label input { flex:none; }
+  .prgrid input[type=number], .prgrid input[type=text] { padding:3px 6px; }
+  tr.a-pr > td { padding:4px 8px; }
   .sm { padding:4px 10px; font-size:12px; }
   .pcard { border:2px solid var(--line); border-radius:10px; padding:12px 14px; transition:background .3s,border-color .3s; }
   .pcard.up { background:#12301f; border-color:#2fbf71; } .pcard.dn { background:#3a1716; border-color:#e5534b; } .pcard.eq { background:#1b2028; }
@@ -699,7 +705,7 @@ const AYUDAS = {
   salida_seg: "La salida por giro compara la probabilidad del modelo de ahora con la de hace estos segundos.",
   giro_min: "Si la probabilidad del modelo se mueve en contra de tu posición al menos estos puntos dentro de la ventana de giro, vende: BTC se volteó."
 };
-const ayPr = (s, k) => { const t = AYUDAS[s.tipo + ":" + k] || AYUDAS[k]; return t ? ` <span class="note">${t}</span>` : ""; };
+const ayPr = (s, k) => { const t = AYUDAS[s.tipo + ":" + k] || AYUDAS[k]; return t ? ` title="${esc(t)}"` : ""; };   // v2.2.14: la ayuda va en el title de la etiqueta (tooltip al pasar el raton), fuera del flujo, para que el bloque de parametros quepa en una pantalla; el texto no se pierde
 function valPr(s, k, esc_) {
   if (k === "trailing_inicio_c") return s.trailing ? v(s.trailing.inicio_c) : "";
   if (k === "trailing_paso_c") return s.trailing ? v(s.trailing.paso_c) : "";
@@ -715,8 +721,8 @@ function valPr(s, k, esc_) {
 }
 function camposPr(s) {
   return PR_COMUN.concat(PR_TIPO[s.tipo] || []).map(([k, et, sc]) => (k === "salida_tiempo" || k === "reentrada")
-    ? `<label><input type="checkbox" class="p-in" data-k="${k}" ${(k === "reentrada" ? s[k] !== false : s[k]) ? "checked" : ""}> ${et}${ayPr(s, k)}</label>`
-    : `<label>${et} <input type="${["escalones", "horas_excluidas"].includes(k) ? "text" : "number"}" class="p-in" data-k="${k}" ${sc ? `data-sc="${sc}" step="0.1"` : 'step="1"'} style="width:${["escalones", "horas_excluidas"].includes(k) ? 120 : 70}px" placeholder="—" value="${esc(String(valPr(s, k, sc)))}">${ayPr(s, k)}</label>`).join("");
+    ? `<label${ayPr(s, k)}><input type="checkbox" class="p-in" data-k="${k}" ${(k === "reentrada" ? s[k] !== false : s[k]) ? "checked" : ""}> ${et}</label>`
+    : `<label${ayPr(s, k)}>${et} <input type="${["escalones", "horas_excluidas"].includes(k) ? "text" : "number"}" class="p-in" data-k="${k}" ${sc ? `data-sc="${sc}" step="0.1"` : 'step="1"'} style="width:${["escalones", "horas_excluidas"].includes(k) ? 120 : 70}px" placeholder="—" value="${esc(String(valPr(s, k, sc)))}"></label>`).join("");
 }
 function leerPr(id) {
   const tr = document.querySelector(`#ajtabla tr.a-pr[data-for="${id}"]`); const o = {};
@@ -740,7 +746,7 @@ function renderAjustes(d) {
     <td><input type="number" class="a-meta" min="0" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
     <td><input type="number" class="a-stop" min="0" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td>
     <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>
-    <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])}</summary><div class="row" style="flex-wrap:wrap;gap:10px">${camposPr(s)}</div></details></td></tr>`;
+    <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])} · la explicación de cada campo aparece al pasar el ratón sobre él</summary><div class="prgrid">${camposPr(s)}</div></details></td></tr>`;
   $("ajtabla").innerHTML = h;
   const nb = $("ne-base"); if (nb && document.activeElement !== nb) { const v0 = nb.value; nb.innerHTML = ests.map(s => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join(""); if (v0) nb.value = v0; }
   document.querySelectorAll("#ajtabla .a-act").forEach(x => x.addEventListener("change", () => guardar(true)));
