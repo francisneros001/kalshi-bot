@@ -193,6 +193,10 @@ td.enom .note{min-width:0;max-width:none}
   <p class="mut" style="font-size:12px;margin:0">Cada mercado encendido prueba en papel las estrategias encendidas del banco de pruebas (anexo de abajo). Donde no hay precio cada segundo (Plata, S&amp;P 500) solo corren E2 y E4, que miran solo a Kalshi: enciéndelas en el anexo para probarlos. El dinero real solo opera Bitcoin.</p>
  </section>
  <div class="grid" id="mmGrid"></div>
+ <section class="card" style="margin-top:14px" aria-label="Posiciones abiertas">
+  <div class="ah"><p class="cap" style="margin:0">POSICIONES ABIERTAS · PAPEL</p></div>
+  <div class="grid" id="open"></div>
+ </section>
 <section class="card" id="realsec" style="margin-top:14px" aria-label="Dinero real en vivo">
     <h2>Dinero real · en vivo</h2>
     <div class="tiles" id="cuentaReal"></div>
@@ -281,10 +285,6 @@ td.enom .note{min-width:0;max-width:none}
     <p class="note">Resultados en papel (sin dinero real). Precios reales de Kalshi cada segundo; compra al precio de venta (ask) y vende al de compra (bid), con comisiones. Sin meta y sin stop, se espera el resultado de la ventana.</p>
   </section>
 
-  <section>
-    <h2>Posiciones abiertas</h2>
-    <div class="grid" id="open"></div>
-  </section>
 
   <section>
     <h2>Ventanas abiertas ahora</h2>
