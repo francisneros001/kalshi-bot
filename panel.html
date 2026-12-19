@@ -107,7 +107,6 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
 #mm .dir{font-size:18px;font-weight:800;line-height:1.1}
 #mm .dir small{display:block;font-size:13px;font-weight:600;margin-top:4px}
 #mm .fig2{position:relative;height:130px}#mm .fig2>svg{position:absolute;inset:0;width:100%;height:100%}
-#mm .fig3{position:relative;height:130px}#mm .fig3>svg{position:absolute;inset:0;width:100%;height:100%}
 #mm .figV{position:relative;height:200px}#mm .figV>svg{position:absolute;inset:0;width:100%;height:100%}
 #mm details.dr>summary.drh{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:16px;font-weight:800;color:var(--tx)}
 #mm details.dr>summary.drh::-webkit-details-marker{display:none}
@@ -1017,19 +1016,6 @@ function drawTrend(svg, m) {
   [[t0, "start"], [now, "middle"], [cl, "end"]].filter(([t]) => t === t0 || t === cl || (X(t) - X(t0) > 70 && X(cl) - X(t) > 70)).forEach(([t, an]) => { g += `<text x="${X(t)}" y="${Hh-3}" font-size="10" text-anchor="${an}" fill="#9aa6c9">${hm(t)}</text>`; });
   svg.innerHTML = g;
 }
-function drawK(svg, m, z) {
-  if (!svg) return; const W = svg.clientWidth, Hh = svg.clientHeight; if (!W || !Hh) return;
-  const now = Date.now(), cl = m ? now + m.seg_restantes * 1000 : now, k = H.filter(p => p[0] >= now - 5 * 60e3 && p[2] != null && (!m || p[4] === m.ticker)), t0 = k.length ? Math.max(now - 5 * 60e3, k[0][0] - 30e3) : now - 60e3;
-  const L = W < 520 ? 6 : 52, R = 8, X = t => L + (t - t0) / ((cl - t0) || 1) * (W - L - R), Y = y => 4 + (1 - y) * (Hh - 8);
-  let g = `<line x1="${L}" x2="${W-R}" y1="${Y(.5)}" y2="${Y(.5)}" stroke="#fff" opacity=".2" stroke-dasharray="3 4"/>`;
-  if (W >= 520) g += `<text x="${L-6}" y="${Y(.5)+4}" text-anchor="end" font-size="11" fill="#9aa6c9">50%</text>`;
-  if (z && window.zonasSVG) g += window.zonasSVG(X, Y, L, W - R, m, z.ests, z.poss);
-  if (k.length >= 2) { g += `<polyline fill="none" stroke="${k[k.length-1][2] >= .5 ? "#36c77a" : "#e0566b"}" stroke-width="2.5" points="${k.map(p => X(p[0]).toFixed(1) + "," + Y(p[2]).toFixed(1)).join(" ")}"/>`;
-    const km = k.filter(p => p[3] != null); if (km.length >= 2) g += `<polyline fill="none" stroke="#ffffff" opacity=".45" stroke-width="1.5" stroke-dasharray="3 3" points="${km.map(p => X(p[0]).toFixed(1) + "," + Y(p[3]).toFixed(1)).join(" ")}"/>`; }
-  else g += `<text x="${(L+W)/2}" y="${Hh/2}" text-anchor="middle" font-size="11" fill="#9aa6c9">Se dibuja en unos segundos</text>`;
-  svg.innerHTML = g;
-}
-
 /* ---------- tarjeta del bot ---------- */
 function posHTML(p, real) {
   const pl = real ? p.pnl_abierto : (p.bid != null ? p.contratos * (p.bid - p.entrada) / 100 : null), pct = p.bid != null ? (p.bid - p.entrada) / p.entrada * 100 : null;
@@ -1074,14 +1060,14 @@ function renderBot(d) {
     <div><p class="cap" style="margin:0 0 4px">DIRECCIÓN EN VIVO</p><div class="${Dd.c}">${Dd.h}</div>
      <div class="fig2"><svg id="mmT"></svg></div>
      <div class="leg"><span><i style="background:#8fb0ff"></i>BTC</span><span><i style="background:#e0566b"></i>Objetivo</span><span><i style="background:#f0b44c"></i>Tendencia 3 min</span><span><i style="background:#ffffff80"></i>Modelo</span></div>
-     <p class="cap" style="margin:6px 0 0">KALSHI SUBE % · zonas de compra y salidas de ${E(corto(s))}</p><div class="fig3"><svg id="mmK"></svg></div></div></div>
+</div></div>
    <div class="kv"><span>Cierra en <b class="num">${left == null ? "--:--" : (left/60|0) + ":" + String(left%60).padStart(2,"0")}</b></span><span>${E(mb ? mb.nombre : "BTC")} <b class="num">${mb && mb.precio ? "$" + fP(mb.precio) : "—"}</b></span><span>Objetivo <b class="num">${m && m.strike ? "$" + fP(m.strike) : "—"}</b></span><span>Kalshi sube <b class="num">${mid != null ? mid + "%" : "—"}</b></span><span>Hoy papel <b class="num ${pP > 0 ? "g" : pP < 0 ? "r" : ""}">${usd(pP)}</b> (${nP} ops)</span><span>Hoy real <b class="num ${pR > 0 ? "g" : pR < 0 ? "r" : ""}">${usd(pR)}</b> (${nR} ops)</span></div>
    ${mV ? `<div><p class="cap" style="margin:0 0 4px">MAPA DE LA VENTANA · ${E(mV.ticker)}${mV.cerrada ? ` · <b style="color:#f0b44c">cerrada · esperando resultado</b>` : ` · faltan <b class="num">${(Math.max(0, mV.seg_restantes | 0) / 60 | 0)}:${String(Math.max(0, mV.seg_restantes | 0) % 60).padStart(2, "0")}</b>`}</p><div class="figV"><svg id="mmVent"></svg></div><div class="note" style="margin-top:4px">Azul = precio del SÍ en Kalshi (el NO es 100 − SÍ) · Verde = zona donde compraría SÍ · Rojo = zona donde compraría NO · Líneas = entrada, meta y stop de las posiciones abiertas</div></div>` : ""}
    <div class="live2"><span class="mut">Monto real <b style="color:var(--tx)">$${E(r.monto_por_operacion)}</b> por operación</span><span>${realOn ? '<span class="tag real">COMPRA CON DINERO REAL</span>' : r.activado && !(r.estrategias || []).includes(SID) ? `<span class="err">${E(corto(s))} no está elegido para dinero real en este mercado (menú 💰 de su tarjeta)</span>` : '<span class="mut">Dinero real apagado: opera solo en papel</span>'}</span></div>
    <div class="bc"><button class="sw${on ? " on" : ""}" id="mmPow" aria-pressed="${on}"><i></i>${E(mb ? mb.nombre : "Bitcoin")} ${E(corto(s))} ${on ? "ENCENDIDO" : "APAGADO"}</button>
     ${rp ? `<button class="b b3" id="mmSell">⚡ Vender ya · ~${ct(rp.bid)}</button>` : ""}<button class="b b2" id="mmOpen">Ver banco de pruebas ↓</button></div>
   </article>`;
-  drawTrend(q("mmT"), m); drawK(q("mmK"), m, {ests: [s], poss: [rp, pp].filter(Boolean).map(p => ({...p, nombre: (rp === p ? "REAL " : "") + corto(s)}))});
+  drawTrend(q("mmT"), m);   // v2.2.16: la franja «KALSHI SUBE %» (drawK) se retiro — el mapa de la ventana ya muestra las zonas
   const mv = q("mmVent");   // v2.2.10: el mapa de la ventana, grande, en la zona superior (el mismo dibVentana que vivia en el banco de pruebas)
   if (mv && mV) { const estsV = (d.ajustes && d.ajustes.estrategias) || [], rlV = d.real || {};
     const abV = (d.abiertas || []).map(p => ({...p, nombre: NOMBRES[p.estrategia] || p.nombre || p.estrategia}))
