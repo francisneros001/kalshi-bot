@@ -278,7 +278,16 @@ NUEVAS = [
 RETIRAR = ["favorito", "stop_tiempo", "stop_tiempo_candado", "escalon_stop50_trailing",
            "escalon_90_95", "escalon_90_95_stop50",
            # 15 dic 2026: con precios reales perdieron; Francisco las borra
-           "modelo", "favorito_espera_horario", "modelo_trailing", "modelo_trailing_stop30", "adelanto"]
+           "modelo", "favorito_espera_horario", "modelo_trailing", "modelo_trailing_stop30", "adelanto",
+           # 19 dic 2026 (v2.2.7): auditoria de viabilidad de Diana por orden de Francisco
+           # («ve eliminando estrategias que ya no son viables»). Las tres heredadas E-/F- ya
+           # estaban apagadas en el panel y su record completo en papel es negativo con
+           # muestra significativa (operaciones.csv del bot): f85_12_meta5 (E-4 Final)
+           # 59 ops, neto -$57.79 · e7_1797419327 (E-5 Full) 165 ops, neto -$57.26 ·
+           # e6_1797558833 (E-6) 75 ops, neto -$34.12. Se retiran de config.json; su
+           # historial se queda y sus definiciones quedan archivadas en CAMBIOS-2.2.7.md
+           # (reversible: quitar el id de esta lista y de estrategias_retiradas).
+           "f85_12_meta5", "e7_1797419327", "e6_1797558833"]
 
 # Nombre (con su numero, en orden) y explicacion de cada prueba. Se aplican solos a config.json.
 NOMBRES = {
