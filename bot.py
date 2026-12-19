@@ -704,6 +704,69 @@ def norm_cdf(x):
 
 
 # ------------------------------------------------------------------- el bot
+# ----------------------------------------------------------------- atlas vivo
+# v2.2.22 (Francisco, 19 dic 2026: «El atlas debe seguir alimentandose con
+# todos los datos que sigan entrando»): los atlas del medidor (favorito y
+# modelo) dejan de ser la foto fija del estudio semiautomatico (12-17 dic) y
+# se alimentan EN VIVO de los mismos ticks que el bot ya graba cada segundo.
+#
+# Como funciona:
+# - ATLAS_BASE: los agregados EXACTOS del estudio (12-17 dic), por celda
+#   [ticks, ticks ganadores, posiciones], calculados desde trayectorias.json
+#   y verificados celda a celda contra atlas.json (305 trayectorias del
+#   favorito y 824 del modelo: M-002+M-003). Es la semilla y el respaldo.
+# - Un seguidor (_atlas_observar) mira cada fila de ticks del ciclo (la misma
+#   que se escribe a datos/ticks_*.csv) y simula, SOLO para el atlas, las
+#   entradas de cada familia con las reglas del motor del estudio: favorito
+#   M-001 (ask 75-85c, faltan 9-11 min, candado 92c, tope 99c, pausa de 15 s
+#   y reentrada desde 60 s tras una salida) y modelo M-003 (ventaja >= 0.05)
+#   y M-002 (ventaja >= 0.10), ambas en banda 50-64c con tope 99c. De cada
+#   entrada acumula el histograma de celdas (banda del bid de 5c x banda de
+#   segundos restantes) de su trayectoria completa hasta el vencimiento —
+#   la trayectoria NO se corta en la salida simulada: es el camino de
+#   aguantar, igual que en el estudio.
+# - Al cerrarse la ventana, el resultado se deriva del ultimo tick (BTC
+#   contra el strike, el mismo criterio del estudio) y la trayectoria se
+#   anexa a datos/atlas_tray.jsonl y se suma al atlas en memoria. El panel
+#   recibe el atlas vigente en /api/estado («atlas») y el medidor lo lee de
+#   ahi; si el bot no trae atlas, el panel usa sus constantes del estudio.
+# - Cadencia: continua, ventana a ventana, sin intervencion. Si el bot se
+#   reinicia a mitad de una ventana, esa ventana no aporta trayectorias (se
+#   documenta; no se inventan datos). Si algo del atlas falla, el ciclo lo
+#   atrapa y sigue con el atlas anterior: el atlas nunca tumba al bot.
+ATLAS_BASE_HASTA = "2026-12-17"
+ATLAS_BASE = {"fav":{"celdas":{"0,2":[318,3,7],"0,3":[778,26,13],"0,4":[1532,105,51],"1,1":[32,0,1],"1,2":[132,26,9],"1,3":[223,30,10],"1,4":[550,83,33],"2,1":[56,0,1],"2,2":[278,26,13],"2,3":[341,76,17],"2,4":[268,52,29],"3,1":[83,7,3],"3,2":[514,156,21],"3,3":[417,103,23],"3,4":[185,6,25],"4,1":[23,4,4],"4,2":[473,229,21],"4,3":[242,174,21],"4,4":[319,135,31],"5,1":[76,51,7],"5,2":[612,305,22],"5,3":[224,112,22],"5,4":[148,19,23],"6,1":[222,146,13],"6,2":[710,428,29],"6,3":[358,247,28],"6,4":[239,179,25],"7,1":[239,136,16],"7,2":[762,423,36],"7,3":[393,186,33],"7,4":[282,121,24],"8,1":[204,147,17],"8,2":[934,571,44],"8,3":[515,227,36],"8,4":[119,51,21],"9,0":[4,0,1],"9,1":[629,423,30],"9,2":[862,520,45],"9,3":[390,229,39],"9,4":[179,136,20],"10,1":[1013,589,38],"10,2":[1380,839,60],"10,3":[425,151,38],"10,4":[183,135,20],"11,0":[74,18,5],"11,1":[1239,798,48],"11,2":[1324,778,66],"11,3":[485,294,34],"11,4":[226,82,23],"12,0":[59,42,6],"12,1":[2440,1939,73],"12,2":[1566,1116,70],"12,3":[480,307,39],"12,4":[186,122,26],"13,0":[485,304,34],"13,1":[3794,2721,107],"13,2":[2234,1440,74],"13,3":[586,377,50],"13,4":[161,137,28],"14,0":[1627,1319,88],"14,1":[5235,4308,154],"14,2":[2666,1937,89],"14,3":[669,519,56],"14,4":[251,139,30],"15,0":[3096,2732,133],"15,1":[8201,6914,200],"15,2":[3420,2844,108],"15,3":[979,671,60],"15,4":[426,356,44],"16,0":[2055,1699,95],"16,1":[8456,7200,189],"16,2":[4256,3762,121],"16,3":[1530,1069,81],"16,4":[343,168,35],"17,0":[789,703,42],"17,1":[8491,7443,171],"17,2":[6436,5706,156],"17,3":[1638,1231,80],"17,4":[474,400,48],"18,0":[169,145,10],"18,1":[6203,5654,128],"18,2":[8805,7898,163],"18,3":[2484,2221,99],"18,4":[772,592,56],"19,0":[20,20,1],"19,1":[3616,3601,49],"19,2":[17540,17107,157],"19,3":[15918,15641,198],"19,4":[22139,21791,247]},"n":305},"mod":{"celdas":{"0,0":[132,0,2],"0,1":[938,11,16],"0,2":[6476,61,83],"0,3":[9757,73,154],"0,4":[12347,618,271],"1,0":[35,0,3],"1,1":[1380,151,42],"1,2":[4140,355,102],"1,3":[3115,163,133],"1,4":[2118,283,119],"2,0":[368,129,13],"2,1":[3297,400,76],"2,2":[5157,617,143],"2,3":[2532,486,127],"2,4":[1277,346,98],"3,0":[726,234,19],"3,1":[3386,625,86],"3,2":[5252,836,164],"3,3":[2236,763,128],"3,4":[934,221,83],"4,0":[1455,347,44],"4,1":[4311,844,124],"4,2":[5587,1142,183],"4,3":[2039,686,111],"4,4":[768,296,83],"5,0":[1613,415,56],"5,1":[4927,1229,151],"5,2":[4740,1430,171],"5,3":[1757,636,123],"5,4":[682,255,73],"6,0":[3301,907,94],"6,1":[5661,1936,161],"6,2":[5241,2534,190],"6,3":[2222,820,133],"6,4":[1163,570,87],"7,0":[4422,1573,140],"7,1":[6765,2625,194],"7,2":[5482,2192,188],"7,3":[1568,713,120],"7,4":[682,307,72],"8,0":[7412,3006,194],"8,1":[6899,3286,225],"8,2":[5023,2545,203],"8,3":[1933,927,129],"8,4":[740,407,76],"9,0":[12508,6524,318],"9,1":[8108,4047,270],"9,2":[5778,3263,231],"9,3":[2145,1099,149],"9,4":[595,375,67],"10,0":[18083,10802,459],"10,1":[9573,5872,292],"10,2":[6437,3784,235],"10,3":[1942,1028,144],"10,4":[744,405,68],"11,0":[21334,13476,468],"11,1":[9260,6163,283],"11,2":[6657,4020,232],"11,3":[2129,1484,123],"11,4":[785,362,75],"12,0":[20475,14285,446],"12,1":[10854,7082,302],"12,2":[6205,3963,214],"12,3":[2513,1573,136],"12,4":[737,531,75],"13,0":[17534,13523,367],"13,1":[13479,9481,331],"13,2":[6523,4467,226],"13,3":[2541,1718,140],"13,4":[878,583,76],"14,0":[11765,9141,259],"14,1":[11519,9081,312],"14,2":[8210,6205,241],"14,3":[2384,1784,133],"14,4":[1206,811,84],"15,0":[7549,6394,186],"15,1":[12149,10193,271],"15,2":[7989,5771,233],"15,3":[2565,1909,130],"15,4":[820,654,93],"16,0":[4533,4061,121],"16,1":[9898,8739,242],"16,2":[8938,7306,242],"16,3":[3048,2475,137],"16,4":[1140,955,95],"17,0":[3082,2965,71],"17,1":[9301,8358,203],"17,2":[13191,11423,282],"17,3":[3228,2890,124],"17,4":[1501,1314,108],"18,0":[2226,2226,29],"18,1":[8959,8461,163],"18,2":[13233,12414,262],"18,3":[4223,3883,161],"18,4":[2700,2487,134],"19,0":[590,590,9],"19,1":[6156,6152,70],"19,2":[27663,27372,250],"19,3":[27250,27121,327],"19,4":[42276,41464,531]},"n":824}}
+ATLAS_TRAY_PATH = os.path.join(DATA, "atlas_tray.jsonl")
+ATLAS_ESTADO_PATH = os.path.join(DATA, "atlas_estado.json")
+_ATLAS_MESES = {"JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
+                "JUL": 7, "AUG": 8, "SEP": 9, "OCT": 10, "NOV": 11, "DEC": 12}
+_ATLAS_CFGS = (
+    ("fav", {"tipo": "favorito", "precio_min": 75, "precio_max": 85,
+             "seg_min": 540, "seg_max": 660, "candado": 92}),
+    ("mod", {"tipo": "modelo", "precio_min": 50, "precio_max": 64,
+             "seg_min": 0, "seg_max": 900, "ventaja_min": 0.05}),
+    ("mod", {"tipo": "modelo", "precio_min": 50, "precio_max": 64,
+             "seg_min": 0, "seg_max": 900, "ventaja_min": 0.10}),
+)
+
+
+def _atlas_dia_ticker(tk):
+    """KXBTC15M-26DEC191530-30 -> '2026-12-19' (formato: ano, mes, dia, hora)."""
+    try:
+        p = tk.split("-")[1]
+        return f"20{p[0:2]}-{_ATLAS_MESES[p[2:5].upper()]:02d}-{int(p[5:7]):02d}"
+    except Exception:
+        return today_et()
+
+
+def _atlas_bt(seg):
+    return 0 if seg > 600 else 1 if seg > 400 else 2 if seg > 200 else 3 if seg > 100 else 4
+
+
+def _atlas_bb(bid):
+    return min(int(bid // 5), 19)
+
+
 class PaperBot:
     def __init__(self):
         asegurar_estrategias()
@@ -746,6 +809,18 @@ class PaperBot:
         except Exception as e:
             log(f"No pude leer prueba_realista.json ({e})")
         self._load_state()
+        # v2.2.22: atlas vivo — base del estudio + trayectorias acumuladas
+        self._atlas_lock = threading.Lock()
+        self._atlas_track = {}
+        self.atlas_vivo = {}
+        self.atlas_meta = {"generado": None, "hasta": ATLAS_BASE_HASTA}
+        try:
+            self._atlas_cargar()
+        except Exception as e:
+            log(f"Atlas vivo: no pude cargar el acumulado ({e}); sigo con la base del estudio")
+            self.atlas_vivo = {fam: {"celdas": {k: list(v) for k, v in b["celdas"].items()},
+                                     "n": b["n"]}
+                               for fam, b in ATLAS_BASE.items()}
         self._save_state()
         self.real = RealTrader(BASE, DATA, log, today_et, now_utc, parse_time)
         self.real.update_cfg(self.cfg)
@@ -997,6 +1072,10 @@ class PaperBot:
             self._barrer_ordenes(now)
             self._settle(now)
             self._resolver_cf(now)   # v2.2.20: contrafactual de la M-003 Manual
+        try:
+            self._atlas_observar(tick_rows, now)   # v2.2.22: el atlas se alimenta en vivo
+        except Exception as e:
+            self.errors.append(f"{dt.datetime.now():%H:%M:%S} atlas vivo: {e}")
         self._write_ticks(tick_rows)
         # dinero real: fuera del candado para no frenar el panel
         pend, self._pending_real = self._pending_real, []
@@ -1570,6 +1649,145 @@ class PaperBot:
         if cambio:
             self._save_state()
 
+
+    # ---------- atlas vivo (v2.2.22): se alimenta de los ticks del ciclo ----------
+    def _atlas_sumar(self, rec):
+        c = self.atlas_vivo.setdefault(rec["fam"], {"celdas": {}, "n": 0})
+        c["n"] += 1
+        for k, ticks in rec["celdas"].items():
+            cel = c["celdas"].setdefault(k, [0, 0, 0])
+            cel[0] += ticks
+            cel[1] += ticks if rec["gano"] else 0
+            cel[2] += 1
+
+    def _atlas_cargar(self):
+        self.atlas_vivo = {fam: {"celdas": {k: list(v) for k, v in b["celdas"].items()},
+                                 "n": b["n"]}
+                           for fam, b in ATLAS_BASE.items()}
+        if os.path.exists(ATLAS_ESTADO_PATH):
+            with open(ATLAS_ESTADO_PATH, encoding="utf-8") as f:
+                self.atlas_meta.update(json.load(f))
+        if os.path.exists(ATLAS_TRAY_PATH):
+            with open(ATLAS_TRAY_PATH, encoding="utf-8") as f:
+                for linea in f:
+                    linea = linea.strip()
+                    if linea:
+                        self._atlas_sumar(json.loads(linea))
+
+    def _atlas_payload(self):
+        out = {"generado": self.atlas_meta.get("generado"),
+               "hasta": self.atlas_meta.get("hasta")}
+        for fam in ("fav", "mod"):
+            c = self.atlas_vivo.get(fam)
+            if not c:
+                continue
+            out[fam] = {"celdas": {k: [round(w / t, 4) if t else 0, npos]
+                                   for k, (t, w, npos) in c["celdas"].items() if t},
+                        "n": c["n"], "hasta": self.atlas_meta.get("hasta")}
+        return out
+
+    def _atlas_observar(self, rows, now):
+        """Sigue los ticks del ciclo (las mismas filas que van a
+        datos/ticks_*.csv) y simula las entradas de las familias del atlas.
+        No opera: solo mide. El ciclo lo llama dentro de un try/except."""
+        ahora = now.timestamp()
+        for clave in list(self._atlas_track):
+            st = self._atlas_track[clave]
+            if ahora - st["last_t"] > 45 and ahora - st["last_t"] >= (st["last_seg"] or 0) - 5:
+                self._atlas_finalizar(clave)
+        for row in rows:
+            tk = row[1]
+            if not tk.startswith("KXBTC15M"):
+                continue
+            t = dt.datetime.fromisoformat(row[0]).timestamp()
+            seg, yb, ya, nb, na = row[2], row[3], row[4], row[5], row[6]
+            btc, strike = row[7], row[8]
+            prob = row[9] if len(row) > 9 and row[9] != "" else None
+            for ci, (fam, cfg) in enumerate(_ATLAS_CFGS):
+                st = self._atlas_track.setdefault(
+                    (ci, tk), {"pos": None, "trays": [], "traded": False,
+                               "ultimo_cierre": None, "last_t": t, "last_seg": seg,
+                               "last_btc": btc, "last_strike": strike})
+                st["last_t"], st["last_seg"] = t, seg
+                st["last_btc"], st["last_strike"] = btc, strike
+                # (1) las trayectorias abiertas acumulan el estado de este tick
+                # (la trayectoria es el camino de AGUANTAR: no se corta en la
+                # salida simulada, igual que en el estudio)
+                for tr in st["trays"]:
+                    if t <= tr["t0"]:
+                        continue
+                    bid = yb if tr["lado"] == "yes" else nb
+                    if bid is None or seg is None:
+                        continue
+                    k = f"{_atlas_bb(bid)},{_atlas_bt(seg)}"
+                    tr["celdas"][k] = tr["celdas"].get(k, 0) + 1
+                # (2) gestion de la posicion simulada: tope 99c (todas) y el
+                # candado de M-001 (favorito); la salida solo habilita la
+                # reentrada, no corta la trayectoria
+                pos = st["pos"]
+                if pos is not None:
+                    bid = yb if pos["lado"] == "yes" else nb
+                    if bid is not None:
+                        pos["max_bid"] = max(pos.get("max_bid") or 0, bid)
+                        if bid >= 99 or (cfg.get("candado")
+                                         and pos["max_bid"] >= cfg["candado"]
+                                         and bid <= pos["entrada"]):
+                            st["pos"] = None
+                            st["ultimo_cierre"] = t
+                # (3) entradas (reglas del motor del estudio: senal, pausa de
+                # 15 s tras una salida y reentrada desde 60 s en la banda)
+                if st["pos"] is None and seg is not None:
+                    if st["ultimo_cierre"] is not None and t - st["ultimo_cierre"] < 15:
+                        continue
+                    smin, smax = cfg["seg_min"], cfg["seg_max"]
+                    if not (smin <= seg <= smax or (st["traded"] and 60 <= seg <= smax)):
+                        continue
+                    lado = None
+                    if cfg["tipo"] == "favorito":
+                        for sd, ask in (("yes", ya), ("no", na)):
+                            if ask is not None and cfg["precio_min"] <= ask <= cfg["precio_max"]:
+                                lado = sd
+                                break
+                    else:
+                        if prob is None:
+                            continue
+                        best = 0.0
+                        for sd, pr, ask in (("yes", prob, ya), ("no", 1 - prob, na)):
+                            if ask is None or not (cfg["precio_min"] <= ask <= cfg["precio_max"]):
+                                continue
+                            edge = pr - ask / 100.0
+                            if edge >= cfg["ventaja_min"] and edge > best:
+                                best, lado = edge, sd
+                    if lado is None:
+                        continue
+                    ask = ya if lado == "yes" else na
+                    st["pos"] = {"lado": lado, "entrada": ask, "max_bid": None}
+                    st["traded"] = True
+                    st["trays"].append({"lado": lado, "t0": t, "celdas": {}})
+
+    def _atlas_finalizar(self, clave):
+        st = self._atlas_track.pop(clave, None)
+        if not st or not st["trays"]:
+            return
+        if st["last_btc"] is None or st["last_strike"] is None:
+            return   # sin el dato del cierre no se inventa el resultado
+        fam = _ATLAS_CFGS[clave[0]][0]
+        gano_yes = st["last_btc"] >= st["last_strike"]
+        dia = _atlas_dia_ticker(clave[1])
+        with self._atlas_lock:
+            for tr in st["trays"]:
+                if not tr["celdas"]:
+                    continue
+                rec = {"dia": dia, "tk": clave[1], "fam": fam, "lado": tr["lado"],
+                       "gano": (tr["lado"] == "yes") == gano_yes, "celdas": tr["celdas"]}
+                with open(ATLAS_TRAY_PATH, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                self._atlas_sumar(rec)
+            self.atlas_meta["generado"] = now_utc().isoformat()
+            if dia > (self.atlas_meta.get("hasta") or ""):
+                self.atlas_meta["hasta"] = dia
+            guardar_seguro(ATLAS_ESTADO_PATH, json.dumps(self.atlas_meta, ensure_ascii=False))
+
     def _close(self, pid, px, motivo, fee_out):
         if pid in self.positions:
             if not hasattr(self, "_ultimo_cierre"):
@@ -1859,6 +2077,7 @@ class PaperBot:
                 "serie": self.cfg.get("serie", "KXBTC15M"),
                 "real": self.real.snapshot(),
                 "actualizacion": self.upd.snapshot(),
+                "atlas": self._atlas_payload(),
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
