@@ -272,6 +272,24 @@ NUEVAS = [
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
      "zona_precio_c": 92, "zona_segundos": 180, "zona_distancia_c": 5},
+    # M-001 Manual (Francisco, 19 dic 2026, v2.2.8): variante MANUAL de M-001, pedida por
+    # Francisco tras el estudio semiautomatico del 19-dic: la discrecion solo tuvo valor en
+    # la familia favorito, y el candado automatico saldria antes de que su criterio aplique.
+    # Entradas EXACTAS de M-001 (copiar_de hereda de la config viva: favorito 75-85c, faltan
+    # 9-11 min, monto $10, reentrada como M-001) pero SIN candado y sin ningun stop
+    # automatico: la unica salida automatica que conserva es la venta en el tope de 99c,
+    # prepuesta como en todas las estrategias. El resto de salidas las hace Francisco a
+    # mano desde el panel. Nace APAGADA: el la enciende al empezar su sesion manual y la
+    # apaga al terminar. El motor ya limita a UNA posicion abierta por estrategia (chequeo
+    # en _entries), asi que nunca abre una segunda mientras la primera siga abierta.
+    # Solo papel: no entra en ninguna ruta de dinero real.
+    {"id": "m_fav_manual", "nombre": "M-001 Manual (sin candado)", "copiar_de": "m_fav_candado",
+     "descripcion": "Variante manual de M-001: mismas entradas (favorito 75-85c, faltan 9-11 min), SIN candado en 92c y sin stops automaticos; solo conserva la venta automatica en el tope de 99c. Las demas salidas las decide Francisco a mano desde el panel. Nace apagada: se enciende solo durante sus sesiones manuales. Maximo una posicion abierta a la vez (limite del motor por estrategia). Solo papel.",
+     "activa": False, "vender_en_c": 99, "vender_pct": None,
+     "meta_pct": None, "stop_pct": None, "meta_c": None, "stop_c": None,
+     "candado": None, "candado_pct": None, "candado_piso": None, "candado_piso_pct": None,
+     "stop_desde_max_c": None, "stop_desde_max_pct": None,
+     "reentrada": True, "reentrada_seg_min": 60, "salida_tiempo": False},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -335,6 +353,8 @@ NOMBRES = {
                    "tras esa venta no reentra en la ventana. Parametros congelados del estudio de reversa "
                    "final (trail5 · 92c · <=180 s): fuera de muestra la madre con trailing hizo +$83.02 "
                    "contra +$71.23 de M-001. Corre en papel en paralelo a M-001 para el cabeza a cabeza en vivo."),
+    "m_fav_manual": ("M-001 Manual (sin candado)",
+                     "Variante manual de M-001: mismas entradas (favorito 75-85c, faltan 9-11 min), SIN candado en 92c y sin stops automaticos; solo conserva la venta automatica en el tope de 99c. Las demas salidas las decide Francisco a mano desde el panel. Nace apagada: se enciende solo durante sus sesiones manuales. Maximo una posicion abierta a la vez (limite del motor por estrategia). Solo papel."),
 }
 
 
