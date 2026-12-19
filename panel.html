@@ -172,7 +172,7 @@ td.enom .note{min-width:0;max-width:none}
 <div id="mm">
  <div class="mm-h">
   <h1>Kalshi Money Maker <span class="tag gr">BOT DE PC · lee cada segundo</span> <span class="tag" id="mmConn">conectando…</span> <span class="tag" id="mmReal">DINERO REAL: —</span></h1>
-  <div class="ctl"><button class="b b1" id="mmOn">💰 Encender dinero real</button><button class="b b3" id="mmOff">⛔ Apagar dinero real</button></div>
+  <div class="ctl"><button class="b b1" id="mmOn">💰 Encender dinero real</button><button class="b b3" id="mmOff">⛔ Apagar dinero real</button><button class="b b2" id="sndBtn" onclick="activarSonido()">🔔 Sonido: activar/probar</button><label style="display:inline-flex;align-items:center;gap:6px;font-size:13px">Volumen <input type="range" id="sndVol" min="0" max="100" step="1" value="70" style="width:110px"></label><span class="tag" id="sndEst">Sonido: falta activarlo</span></div>
  </div>
  <p class="msg" id="mmMsg">Este es el bot de tu PC. Lee el libro de Kalshi en vivo cada segundo (precios reales). Abajo está el banco de pruebas completo.</p>
  <section class="card acc" aria-label="Cuenta de Kalshi">
@@ -548,6 +548,48 @@ document.addEventListener("pointerup", soltarPress, true);
 document.addEventListener("pointercancel", soltarPress, true);
 const pressEnCurso = () => PRESIONANDO || Date.now() < PRESS_GRACIA_HASTA;
 
+// v2.2.17: AVISO SONORO DE ENTRADA — un solo sonido para todas las estrategias (dos notas
+// breves tipo campana discreta, E6->A6, generadas con WebAudio, sin archivos). Lo que es por
+// estrategia es solo el interruptor «Aviso con sonido al entrar» (aviso_sonido, apagado por
+// defecto, persistido en la config como un parametro mas). El sonido suena en ESTE navegador:
+// hace falta activarlo con un clic (politica de Chrome) y tener el panel abierto.
+let ACTX = null, SND_ON = false, VISTAS_POS = null;
+let SND_VOL = 70;   // volumen global del aviso (0-100, defecto 70: que se oiga en la habitacion)
+try { const sv = localStorage.getItem("sndVol"); if (sv != null && sv !== "") SND_VOL = Math.max(0, Math.min(100, +sv || 0)); } catch (e) {}
+function sndEstadoTxt() { const e = $("sndEst"), b = $("sndBtn");
+  if (e) e.textContent = SND_ON ? "Sonido: activado" : "Sonido: falta activarlo";
+  if (b) b.textContent = SND_ON ? "🔔 Sonido: probar" : "🔔 Sonido: activar/probar"; }
+function sonarAviso() {
+  if (!SND_ON || !ACTX) return false;
+  try {
+    const t0 = ACTX.currentTime, dest = ACTX.destination, vol = SND_VOL / 100;
+    const nota = (f, t, dur) => {   // campana suave: fundamental + armonico, caida exponencial
+      const o = ACTX.createOscillator(), og = ACTX.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.9 * vol), t + 0.015); og.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(og); og.connect(dest); o.start(t); o.stop(t + dur + 0.05);
+      const o2 = ACTX.createOscillator(), og2 = ACTX.createGain();
+      o2.type = "sine"; o2.frequency.value = f * 2;
+      og2.gain.setValueAtTime(0.0001, t); og2.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.25 * vol), t + 0.012); og2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.7);
+      o2.connect(og2); og2.connect(dest); o2.start(t); o2.stop(t + dur); };
+    nota(1318.5, t0, 0.55); nota(1760, t0 + 0.14, 0.65);
+    return true;
+  } catch (e) { return false; }
+}
+function activarSonido() {   // primer clic: habilita el audio (gesto que exige Chrome) y prueba el sonido al volumen elegido
+  try { if (!ACTX) ACTX = new (window.AudioContext || window.webkitAudioContext)(); if (ACTX.state === "suspended") ACTX.resume(); SND_ON = true; } catch (e) {}
+  sndEstadoTxt(); sonarAviso();
+}
+function avisarEntradas(d) {   // suena UNA vez por apertura NUEVA de una estrategia con el aviso encendido (papel y real)
+  const flags = {}; for (const e of (d.ajustes?.estrategias || [])) flags[e.id] = !!e.aviso_sonido;
+  const ahora = new Set(); let suena = false;
+  for (const [tipo, arr] of [["papel", d.abiertas || []], ["real", (d.real || {}).abiertas || []]])
+    for (const p of arr) { const k = tipo + "|" + p.id; ahora.add(k);
+      if (VISTAS_POS && !VISTAS_POS.has(k) && flags[p.estrategia]) suena = true; }
+  const primera = VISTAS_POS === null; VISTAS_POS = ahora;   // la primera pasada solo siembra: al abrir/recargar el panel no suena por posiciones ya abiertas
+  if (suena && !primera) sonarAviso();
+}
+
 async function refresh() {
   let d;
   try { d = await (await fetch("/api/estado", {cache:"no-store"})).json(); if (window.ordenar) window.ordenar(d); }
@@ -558,6 +600,7 @@ async function refresh() {
   $("conn").className = "pill " + (age < 5 ? "ok" : "bad");
   $("btc").textContent = d.btc ? "$" + d.btc.toLocaleString("en-US", {maximumFractionDigits:2}) : "—";
   $("upd").textContent = "actualizado " + hora(d.ahora);
+  avisarEntradas(d);   // v2.2.17: aviso sonoro de entradas nuevas
 
   // estadisticas
   let h = `<tr><th>Estrategia</th><th>Hoy: op.</th><th>Aciertos</th><th>P&L hoy</th><th>Total: op.</th><th>Aciertos</th><th>Gan. media</th><th>Pérd. media</th><th>P&L total</th><th>Días +</th><th></th></tr>`;
@@ -756,7 +799,7 @@ function renderAjustes(d) {
     <td><input type="number" class="a-meta" min="0" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
     <td><input type="number" class="a-stop" min="0" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td>
     <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>
-    <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])} · la explicación de cada campo aparece al pasar el ratón sobre él</summary><div class="prgrid">${camposPr(s)}</div></details></td></tr>`;
+    <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])} · la explicación de cada campo aparece al pasar el ratón sobre él</summary><div class="prgrid"><label title="Si esta estrategia abre una posición, el panel reproduce el aviso sonoro (un solo sonido para todas las estrategias). Hay que activar el sonido con el botón 🔔 Sonido de arriba y tener el panel abierto en este navegador."><input type="checkbox" class="p-in" data-k="aviso_sonido" ${s.aviso_sonido ? "checked" : ""}> 🔔 Aviso con sonido al entrar</label>${camposPr(s)}</div></details></td></tr>`;
   $("ajtabla").innerHTML = h;
   const nb = $("ne-base"); if (nb && document.activeElement !== nb) { const v0 = nb.value; nb.innerHTML = ests.map(s => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join(""); if (v0) nb.value = v0; }
   document.querySelectorAll("#ajtabla .a-act").forEach(x => x.addEventListener("change", () => guardar(true)));
@@ -889,6 +932,9 @@ function renderReal(r) {
     <td>${c(x.entrada)}</td><td>${c(x.salida)}</td><td>${esc(x.motivo)}</td><td class="${cls(x.pnl)}"><b>${money(x.pnl)}</b></td></tr>`;
   $("realclosed").innerHTML = r.cerradas.length ? t : '<tr><td class="mut">Todavía no hay operaciones reales cerradas.</td></tr>';
 }
+// v2.2.17: deslizador de volumen del aviso sonoro (global; persiste en localStorage como el resto del estado del panel)
+const svEl = $("sndVol"); if (svEl) { svEl.value = SND_VOL; svEl.addEventListener("input", () => { SND_VOL = Math.max(0, Math.min(100, +svEl.value || 0)); try { localStorage.setItem("sndVol", String(SND_VOL)); } catch (e) {} }); }
+sndEstadoTxt();
 refresh();
 setInterval(refresh, 1000);
 </script>

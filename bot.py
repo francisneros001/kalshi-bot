@@ -1844,6 +1844,7 @@ PARAMS = {
     "zona_precio_c": ("num", 0, 99), "zona_segundos": ("num", 0, 900), "zona_distancia_c": ("num", 0, 99),   # v2.2.5: trailing de zona
     "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
     "reentrada": ("bool", 0, 1), "reentrada_seg_min": ("num", 0, 900),
+    "aviso_sonido": ("bool", 0, 1),   # v2.2.17: aviso sonoro de entrada por estrategia (lo usa el panel; el motor no lo lee)
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
     "trailing_inicio_c": ("num", 0, 99), "trailing_paso_c": ("num", 0, 99), "trailing_dist_c": ("num", 0, 99),
     "trailing_inicio_pct": ("num", 0, 500), "trailing_paso_pct": ("num", 0, 500), "trailing_dist_pct": ("num", 0, 99),
