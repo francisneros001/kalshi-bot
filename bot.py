@@ -290,6 +290,28 @@ NUEVAS = [
      "candado": None, "candado_pct": None, "candado_piso": None, "candado_piso_pct": None,
      "stop_desde_max_c": None, "stop_desde_max_pct": None,
      "reentrada": True, "reentrada_seg_min": 60, "salida_tiempo": False},
+    # M-003 Manual (Francisco, 19 dic 2026, v2.2.20): el mismo patron de la M-001 Manual
+    # aplicado a M-003, pedido por Francisco («crea la M-003 Manual y lo medimos» + «creale
+    # el atlas»). Entradas EXACTAS de M-003 (copiar_de hereda de la config viva: modelo en
+    # banda 50-64c con la ventaja minima de la M-003 pura, 0.05 — SIN el filtro de ventaja
+    # >= 0.10 de M-002), pero sin NINGUNA salida automatica (sin meta, sin stops, sin
+    # trailing, sin salida por tiempo ni por zona): la unica que conserva es la venta en el
+    # tope de 99c, como en la M-001 Manual. El resto lo vende Francisco a mano desde el
+    # panel. Nace APAGADA. Maximo una posicion abierta a la vez (limite del motor por
+    # estrategia). Su tarjeta en el panel lleva el medidor AGUANTA/VENDE con el atlas de la
+    # familia MODELO (la M-003 automatica NO lleva medidor: Francisco lo rechazo para la
+    # automatica). MEDICION: cada venta A MANO de esta estrategia (boton «Cerrar ahora» o
+    # stop manual) queda registrada y, al liquidarse la ventana, el bot anota el
+    # contrafactual de aguantar hasta el vencimiento (cf_* en la operacion cerrada) para
+    # comparar su mano contra aguantar sin hojas manuales. Solo papel: no entra en
+    # ninguna ruta de dinero real.
+    {"id": "m_mod_manual", "nombre": "M-003 Manual", "copiar_de": "m_mod_banda",
+     "descripcion": "Variante manual de M-003: mismas entradas (modelo en banda 50-64c, ventaja minima 0.05, la M-003 pura sin el filtro de M-002), SIN ninguna salida automatica; solo conserva la venta automatica en el tope de 99c. Las demas salidas las decide Francisco a mano desde el panel, y cada venta a mano se mide contra aguantar hasta el vencimiento (contrafactual en la operacion cerrada). Su tarjeta lleva el medidor del atlas de la familia modelo. Nace apagada: se enciende solo durante sus sesiones manuales. Maximo una posicion abierta a la vez (limite del motor por estrategia). Solo papel.",
+     "activa": False, "vender_en_c": 99, "vender_pct": None,
+     "meta_pct": None, "stop_pct": None, "meta_c": None, "stop_c": None,
+     "candado": None, "candado_pct": None, "candado_piso": None, "candado_piso_pct": None,
+     "stop_desde_max_c": None, "stop_desde_max_pct": None,
+     "reentrada": True, "reentrada_seg_min": 60, "salida_tiempo": False},
 ]
 
 # Estrategias retiradas: se quitan solas de config.json (su historial se queda)
@@ -355,6 +377,8 @@ NOMBRES = {
                    "contra +$71.23 de M-001. Corre en papel en paralelo a M-001 para el cabeza a cabeza en vivo."),
     "m_fav_manual": ("M-001 Manual (sin candado)",
                      "Variante manual de M-001: mismas entradas (favorito 75-85c, faltan 9-11 min), SIN candado en 92c y sin stops automaticos; solo conserva la venta automatica en el tope de 99c. Las demas salidas las decide Francisco a mano desde el panel. Nace apagada: se enciende solo durante sus sesiones manuales. Maximo una posicion abierta a la vez (limite del motor por estrategia). Solo papel."),
+    "m_mod_manual": ("M-003 Manual",
+                     "Variante manual de M-003: mismas entradas (modelo en banda 50-64c, ventaja minima 0.05, la M-003 pura sin el filtro de M-002), SIN ninguna salida automatica; solo conserva la venta automatica en el tope de 99c. Las demas salidas las decide Francisco a mano desde el panel, y cada venta a mano se mide contra aguantar hasta el vencimiento (contrafactual en la operacion cerrada). Su tarjeta lleva el medidor del atlas de la familia modelo. Nace apagada: se enciende solo durante sus sesiones manuales. Maximo una posicion abierta a la vez (limite del motor por estrategia). Solo papel."),
 }
 
 
@@ -972,6 +996,7 @@ class PaperBot:
             self.markets = seen
             self._barrer_ordenes(now)
             self._settle(now)
+            self._resolver_cf(now)   # v2.2.20: contrafactual de la M-003 Manual
         self._write_ticks(tick_rows)
         # dinero real: fuera del candado para no frenar el panel
         pend, self._pending_real = self._pending_real, []
@@ -1505,6 +1530,46 @@ class PaperBot:
                 px = 100.0 if res == pos["lado"] else 0.0
                 self._close(pid, px, f"resultado {'SI' if res == 'yes' else 'NO'}", 0.0)
 
+    def _resolver_cf(self, now):
+        """v2.2.20: contrafactual de la M-003 Manual. Cuando la ventana de una
+        posicion vendida a mano se liquida en Kalshi, anota en su operacion
+        cerrada lo que habria dado AGUANTAR hasta el vencimiento (mismo criterio
+        que un cierre por resultado: valor 100/0 y sin comision de salida), para
+        que el comparativo «su mano vs. aguantar» salga de los datos, sin hojas
+        manuales. Solo toca operaciones de m_mod_manual marcadas pendientes."""
+        pend = [c for c in self.closed if c.get("cf_estado") == "pendiente"]
+        if not pend:
+            return
+        if not hasattr(self, "_cf_check"):
+            self._cf_check = {}
+        cambio = False
+        for rec in pend:
+            cierre = parse_time(rec["cf_cierre"]) if rec.get("cf_cierre") else None
+            if cierre is None or now < cierre:
+                continue
+            tk = rec["ticker"]
+            if time.time() - self._cf_check.get(tk, 0) < 10:
+                continue
+            self._cf_check[tk] = time.time()
+            try:
+                m = get_json(f"{KALSHI}/markets/{tk}").get("market", {})
+            except Exception:
+                continue
+            res = (m.get("result") or "").lower()
+            if res not in ("yes", "no"):
+                continue
+            valor = 100.0 if res == rec["lado"] else 0.0
+            cf_pnl = rec["contratos"] * (valor - rec["entrada"]) / 100.0 - rec.get("cf_fee_entrada", 0.0)
+            rec["cf_resultado"] = "SI" if res == "yes" else "NO"
+            rec["cf_valor"] = valor
+            rec["cf_pnl"] = round(cf_pnl, 2)
+            rec["cf_dif"] = round(cf_pnl - rec["pnl"], 2)
+            rec["cf_estado"] = "listo"
+            cambio = True
+            log(f"CF #{rec['id']} M-003 Manual: aguantar habria dado ${cf_pnl:+.2f} vs vendido ${rec['pnl']:+.2f} (dif ${rec['cf_dif']:+.2f})")
+        if cambio:
+            self._save_state()
+
     def _close(self, pid, px, motivo, fee_out):
         if pid in self.positions:
             if not hasattr(self, "_ultimo_cierre"):
@@ -1538,6 +1603,15 @@ class PaperBot:
                     "precio": "realista", "motivo": motivo, "cerrada": now_utc().isoformat(),
                     "comisiones": round(pos["comision_entrada"] + fee_out, 2),
                     "pnl": round(pnl, 2), "gano": pnl > 0, "version": self.upd.version})
+        # v2.2.20: medicion de la M-003 Manual — si Francisco vendio A MANO (boton
+        # «Cerrar ahora» o su stop manual), la operacion queda pendiente del
+        # contrafactual: al liquidarse la ventana, _resolver_cf anota lo que habria
+        # dado aguantar hasta el vencimiento. Solo esta estrategia lleva estos
+        # campos; el formato de las demas operaciones no cambia.
+        if pos["estrategia"] == "m_mod_manual" and (motivo == "manual" or motivo.startswith("stop manual")):
+            rec["cf_estado"] = "pendiente"
+            rec["cf_cierre"] = pos.get("cierre_mercado")
+            rec["cf_fee_entrada"] = pos.get("comision_entrada", 0.0)
         self.closed.append(rec)
         if pid in self.realista_pend:
             cierre = {"motivo": motivo, "px": px, "pnl_papel": round(pnl, 2), "contratos_papel": qty}
