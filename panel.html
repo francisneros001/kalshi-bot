@@ -102,6 +102,12 @@ body{background:var(--bg)!important;color:var(--tx);font:15px/1.45 Inter,system-
 #mm .fig2{position:relative;height:130px}#mm .fig2>svg{position:absolute;inset:0;width:100%;height:100%}
 #mm .fig3{position:relative;height:130px}#mm .fig3>svg{position:absolute;inset:0;width:100%;height:100%}
 #mm .figV{position:relative;height:200px}#mm .figV>svg{position:absolute;inset:0;width:100%;height:100%}
+#mm details.dr>summary.drh{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:16px;font-weight:800;color:var(--tx)}
+#mm details.dr>summary.drh::-webkit-details-marker{display:none}
+#mm details.dr>summary.drh::before{content:"▸";color:var(--mut)}
+#mm details.dr[open]>summary.drh::before{content:"▼"}
+#mm details.dr>summary.drh .drest{font-size:13px;font-weight:600}
+#mm details.dr>summary.drh .drbtns{margin-left:auto;display:inline-flex;gap:8px}
 #mm .leg{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:11px;color:var(--mut);margin-top:6px}#mm .leg i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
 #mm .kv{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mut)}#mm .kv b{color:var(--tx)}
 #mm .live2{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px;font-size:13px}
@@ -184,23 +190,13 @@ td.enom .note{min-width:0;max-width:none}
  </section>
  <div class="grid" id="mmGrid"></div>
 <section class="card" id="realsec" style="margin-top:14px" aria-label="Dinero real en vivo">
-    <h2>Dinero real · en vivo</h2>
-    <div class="tiles" id="cuentaReal"></div>
+    <details class="dr" id="drVivo" open ontoggle="DRVIVO=this.open">
+    <summary class="drh"><span>Dinero real · en vivo</span><span class="drest" id="drEstado"></span><span class="drbtns"><button id="btnparar" class="danger" onclick="post('/api/parar')">PARAR TODO</button><button id="btnreanudar" onclick="post('/api/reanudar')">Reanudar</button></span></summary>
+    <div id="real" style="margin-top:10px"></div>
+    <div class="tiles" id="cuentaReal" style="margin-top:10px"></div>
     <p class="note" id="sesnoteReal"></p>
     <h2 style="margin-top:14px">Resumen de hoy · dinero real</h2>
     <div class="sts" id="mmStats"></div>
-    <h2 style="margin-top:14px">Ajustes de dinero real</h2>
-    <div id="ajreal"></div>
-    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <button class="primary" onclick="guardar()">💾 Guardar ajustes de dinero real</button>
-      <span class="note" id="ajmsg3"></span>
-    </div>
-    <div id="real"></div>
-    <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
-      <button onclick="post('/api/probar')">Probar conexión (solo lee tu saldo)</button>
-      <button id="btnparar" class="danger" onclick="post('/api/parar')">PARAR TODO</button>
-      <button id="btnreanudar" onclick="post('/api/reanudar')">Reanudar</button>
-    </div>
     <p class="note" id="realmsg"></p>
     <h2 style="margin-top:14px">Resultados reales por estrategia</h2>
     <div class="scroll"><table id="realstats"></table></div>
@@ -209,6 +205,18 @@ td.enom .note{min-width:0;max-width:none}
     <h2 style="margin-top:14px">Operaciones reales cerradas</h2>
     <div class="scroll"><table id="realclosed"></table></div>
     <p class="note">P&amp;L real aproximado, sin comisiones. Lo que manda es tu cuenta de Kalshi.</p>
+    </details>
+  </section>
+  <section class="card" id="realcfg" style="margin-top:14px" aria-label="Dinero real configuración">
+    <details class="dr" id="drCfg" ontoggle="DRCFG=this.open">
+    <summary class="drh"><span>Dinero real · configuración</span></summary>
+    <div id="ajreal" style="margin-top:10px"></div>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="primary" onclick="guardar()">💾 Guardar ajustes de dinero real</button>
+      <button onclick="post('/api/probar')">Probar conexión (solo lee tu saldo)</button>
+      <span class="note" id="ajmsg3"></span>
+    </div>
+    </details>
   </section>
  <div class="dlg" id="mmDlg" hidden><div class="card" role="alertdialog" aria-labelledby="mmDT"><p class="cap" style="margin:0" id="mmDT">ENCENDER DINERO REAL</p><p style="margin:0" id="mmDTx"></p><div class="ctl"><button class="b b1" id="mmYes">Sí, encender</button><button class="b b2" id="mmNo">Cancelar</button></div></div></div>
 </div>
@@ -595,6 +603,8 @@ async function refresh() {
   $("errs").innerHTML = d.errores.map(esc).join("<br>");
   for (const s of d.estadisticas) NOMBRES[s.id] = s.nombre;
   renderReal(d.real);
+  const dvv = $("drVivo"); if (dvv && dvv.open !== DRVIVO) dvv.open = DRVIVO;   // v2.2.12: el colapso de dinero real sobrevive a los refrescos
+  const dcv = $("drCfg"); if (dcv && dcv.open !== DRCFG) dcv.open = DRCFG;
   renderCuenta(d);
   const u = d.actualizacion;
   $("ver").textContent = "v" + u.version;
@@ -642,6 +652,7 @@ function renderCuenta(d) {
 }
 const v = x => x == null ? "" : x;
 const PRABIERTO = new Set();
+let DRVIVO = true, DRCFG = false;   // v2.2.12: colapso de las secciones de dinero real (en vivo expandida, configuracion colapsada); vive en el estado del panel y refresh() lo reaplica en cada refresco
 // [clave, etiqueta, escala] escala 100 = se muestra en puntos (0.05 -> 5)
 const PR_COMUN = [["precio_min", "Precio mín. para entrar, en ¢ (precio_min)"], ["precio_max", "Precio máx. para entrar, en ¢ (precio_max)"], ["seg_min", "Deja de entrar cuando falten, seg (seg_min)"], ["seg_max", "Solo entra si faltan como máx., seg (seg_max)"],
   ["horas_excluidas", "Horas sin operar, hora NY (horas_excluidas)"], ["stop_c", "Stop fijo bajo la entrada, ¢ (stop_c)"], ["meta_c", "Meta fija sobre la entrada, ¢ (meta_c)"], ["vender_en_c", "Venta automática si el precio llega a, ¢ (vender_en_c)"], ["vender_pct", "Venta automática si el precio sube, % sobre la entrada (vender_pct)"], ["stop_desde_max_c", "Stop bajo el precio más alto, ¢ (stop_desde_max_c)"], ["stop_desde_max_pct", "Stop bajo el precio más alto, % de la entrada (stop_desde_max_pct)"], ["candado", "Candado: llega a ¢ y vuelve, vende (candado)"], ["candado_pct", "Candado: llega a +% sobre la entrada y vuelve, vende (candado_pct)"], ["candado_piso", "Candado: vende si vuelve a este precio, ¢ (candado_piso)"], ["candado_piso_pct", "Candado: vende si vuelve a, % sobre la entrada (candado_piso_pct)"],
@@ -842,6 +853,7 @@ function renderReal(r) {
     <div>Hoy: ${r.hoy_operaciones} operaciones · <span class="${cls(r.hoy_pnl)}">${money(r.hoy_pnl)}</span> · Total: <span class="${cls(r.total_pnl)}">${money(r.total_pnl)}</span></div>`;
   if (r.errores.length) h += `<div class="note neg" style="margin-top:6px">${r.errores.map(esc).join("<br>")}</div>`;
   $("real").innerHTML = h;
+  const de = $("drEstado"); if (de) de.innerHTML = estado;   // v2.2.12: el estado tambien va en el encabezado de la seccion, siempre visible aunque se colapse
   $("btnparar").style.display = r.parado ? "none" : "";
   $("btnreanudar").style.display = r.parado ? "" : "none";
 
@@ -863,6 +875,9 @@ function renderReal(r) {
     <td>${c(x.entrada)}</td><td>${c(x.salida)}</td><td>${esc(x.motivo)}</td><td class="${cls(x.pnl)}"><b>${money(x.pnl)}</b></td></tr>`;
   $("realclosed").innerHTML = r.cerradas.length ? t : '<tr><td class="mut">Todavía no hay operaciones reales cerradas.</td></tr>';
 }
+// v2.2.12: PARAR TODO y Reanudar viven en el encabezado (summary) de «Dinero real · en vivo»:
+// un clic en ellos no debe colapsar ni expandir la seccion
+for (const id of ["btnparar", "btnreanudar"]) { const b = $(id); if (b) b.addEventListener("click", e => { e.stopPropagation(); e.preventDefault(); }); }
 refresh();
 setInterval(refresh, 1000);
 </script>
