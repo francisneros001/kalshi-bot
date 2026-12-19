@@ -618,6 +618,24 @@ def asegurar_estrategias():
             hechos.append("escalon_85")
             log("E7 y E8: primer escalon ahora en 85c")
             cambio = True
+        if "restaurar_m_19dic" not in hechos:
+            # 19 dic 2026 (v2.2.23), por orden expresa de Francisco («Si, restaura
+            # M-001, M-002, M-005 y M-007 hoy»): las cuatro desaparecieron de la
+            # config viva entre las verificaciones de la 2.2.18 y la 2.2.19
+            # (borrado desde el panel: su id quedo en estrategias_retiradas, que
+            # es lo que impide que NUEVAS las vuelva a sembrar). Se sacan SOLO
+            # esos cuatro ids de la lista de retiradas y el bucle de NUEVAS de
+            # abajo las resiembra con sus definiciones canonicas, activas en
+            # papel como estaban. favorito_espera NO se restaura (no estaba en
+            # su lista) y el resto de retiradas sigue retirada. Es de una sola
+            # vez: si Francisco vuelve a borrar alguna desde el panel, se respeta.
+            for rid in ("m_fav_candado", "m_mod_banda_ventaja",
+                        "m_fav_candado_limite", "m_fav_zona"):
+                if rid in ret:
+                    ret.remove(rid)
+            hechos.append("restaurar_m_19dic")
+            log("Restauradas por orden de Francisco (19-dic): M-001, M-002, M-005 y M-007 vuelven a papel con sus definiciones canonicas")
+            cambio = True
         ids = {e["id"] for e in ests}
         nuevas = []
         for n in NUEVAS:
