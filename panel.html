@@ -205,13 +205,17 @@ td.enom .note{min-width:0;max-width:none}
       <button id="btnreanudar" onclick="post('/api/reanudar')">Reanudar</button>
     </div>
     <p class="note" id="realmsg"></p>
-    <h2 style="margin-top:14px">Resultados reales por estrategia</h2>
-    <div class="scroll"><table id="realstats"></table></div>
     <h2 style="margin-top:14px">Posiciones reales abiertas</h2>
     <div class="grid" id="realopen"></div>
     <h2 style="margin-top:14px">Operaciones reales cerradas</h2>
     <div class="scroll"><table id="realclosed"></table></div>
     <p class="note">P&amp;L real aproximado, sin comisiones. Lo que manda es tu cuenta de Kalshi.</p>
+  </section>
+  <section class="card" id="realres" style="margin-top:14px" aria-label="Resultados reales por estrategia">
+    <details class="dr" id="drRes" ontoggle="DRRES=this.open">
+    <summary class="drh"><span>Resultados reales por estrategia</span></summary>
+    <div class="scroll" style="margin-top:10px"><table id="realstats"></table></div>
+    </details>
   </section>
   <section class="card" id="realcfg" style="margin-top:14px" aria-label="Ajustes de dinero real">
     <details class="dr" id="drAj" ontoggle="DRAJ=this.open">
@@ -663,6 +667,7 @@ async function refresh() {
   for (const s of d.estadisticas) NOMBRES[s.id] = s.nombre;
   renderReal(d.real);
   const daj = $("drAj"); if (daj && daj.open !== DRAJ) daj.open = DRAJ;   // v2.2.13: el colapso de ajustes de dinero real sobrevive a los refrescos
+  const dre = $("drRes"); if (dre && dre.open !== DRRES) dre.open = DRRES;   // v2.2.18: el colapso de resultados reales sobrevive a los refrescos
   renderCuenta(d);
   const u = d.actualizacion;
   $("ver").textContent = "v" + u.version;
@@ -711,6 +716,7 @@ function renderCuenta(d) {
 const v = x => x == null ? "" : x;
 const PRABIERTO = new Set();
 let DRAJ = false;   // v2.2.13: colapso de la seccion «Ajustes de dinero real» (colapsada por defecto); vive en el estado del panel y refresh() lo reaplica en cada refresco
+let DRRES = false;   // v2.2.18: colapso de la seccion «Resultados reales por estrategia» (colapsada por defecto); mismo mecanismo que DRAJ
 // [clave, etiqueta, escala] escala 100 = se muestra en puntos (0.05 -> 5)
 const PR_COMUN = [["precio_min", "Precio mín. para entrar, en ¢ (precio_min)"], ["precio_max", "Precio máx. para entrar, en ¢ (precio_max)"], ["seg_min", "Deja de entrar cuando falten, seg (seg_min)"], ["seg_max", "Solo entra si faltan como máx., seg (seg_max)"],
   ["horas_excluidas", "Horas sin operar, hora NY (horas_excluidas)"], ["stop_c", "Stop fijo bajo la entrada, ¢ (stop_c)"], ["meta_c", "Meta fija sobre la entrada, ¢ (meta_c)"], ["vender_en_c", "Venta automática si el precio llega a, ¢ (vender_en_c)"], ["vender_pct", "Venta automática si el precio sube, % sobre la entrada (vender_pct)"], ["stop_desde_max_c", "Stop bajo el precio más alto, ¢ (stop_desde_max_c)"], ["stop_desde_max_pct", "Stop bajo el precio más alto, % de la entrada (stop_desde_max_pct)"], ["candado", "Candado: llega a ¢ y vuelve, vende (candado)"], ["candado_pct", "Candado: llega a +% sobre la entrada y vuelve, vende (candado_pct)"], ["candado_piso", "Candado: vende si vuelve a este precio, ¢ (candado_piso)"], ["candado_piso_pct", "Candado: vende si vuelve a, % sobre la entrada (candado_piso_pct)"],
