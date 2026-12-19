@@ -480,7 +480,6 @@ function posCard(p, o) {
     <div class="prow"><span>Si gana (llega a $1)</span><b class="pos">+$${(p.contratos * (100 - p.entrada) / 100).toFixed(2)}</b></div>
     <div class="prow"><span>Si pierde (llega a $0)</span><b class="neg">−$${costo.toFixed(2)}</b></div>
     <div class="prow"><span>Ventana</span><b>${esc(p.ticker)}</b></div>
-    <div style="margin-top:8px">${o.boton || ""}${window.stopCtl ? window.stopCtl(o.real ? "real" : "papel", p) : ""}</div>
   </div>`;
 }
 
