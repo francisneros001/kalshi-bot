@@ -45,6 +45,7 @@
   .prgrid input[type=number], .prgrid input[type=text] { padding:3px 6px; }
   tr.a-pr > td { padding:4px 8px; }
   .sm { padding:4px 10px; font-size:12px; }
+  .stopb { min-height:38px; padding:8px 14px; font-size:13px; }   /* v2.2.15: botones de stop de la tarjeta con area de clic generosa; el handler va en el boton entero y su contenido es solo texto */
   .pcard { border:2px solid var(--line); border-radius:10px; padding:12px 14px; transition:background .3s,border-color .3s; }
   .pcard.up { background:#12301f; border-color:#2fbf71; } .pcard.dn { background:#3a1716; border-color:#e5534b; } .pcard.eq { background:#1b2028; }
   .pnlbig { font-size:30px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; }
@@ -312,7 +313,7 @@ window.ponerStop = async function (tipo, id, valor) {   // stop manual de una po
 };
 window.stopCtl = function (tipo, p, cls) {   // botones de stop manual junto al de vender
   if (!p || p.esperando_resultado || p.bid == null) return "";
-  const b = Math.round(p.bid), sm = p.stop_manual, aqui = Math.max(1, b - 1), k = cls || "sm", f = (v, t, x) => `<button type="button" class="${k}" ${x ? "disabled" : ""} onclick="ponerStop('${tipo}','${p.id}',${v})">${t}</button>`;
+  const b = Math.round(p.bid), sm = p.stop_manual, aqui = Math.max(1, b - 1), k = cls || "sm", f = (v, t, x) => `<button type="button" class="${k} stopb" ${x ? "disabled" : ""} onclick="ponerStop('${tipo}','${p.id}',${v})">${t}</button>`;
   return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">`
     + (sm ? `<span style="color:#ff8a83;font-weight:800">🛑 Stop ${Math.round(sm)}¢</span>` + f(sm - 1, "▼ 1¢") + f(sm + 1, "▲ 1¢", sm + 1 >= b) + f("null", "✕ Quitar stop") : "")
     + f(aqui, `🛑 Stop aquí (${aqui}¢)`, sm && sm >= aqui) + `</div>`;
@@ -538,6 +539,16 @@ function posCard(p, o) {
   </div>`;
 }
 
+// v2.2.15: mientras el usuario esta presionando un boton de una tarjeta de posicion, el refresco
+// de cada segundo NO redibuja las tarjetas: redibujar a mitad de clic destruia el boton pulsado
+// y el navegador nunca entregaba el clic («a veces el boton de stop no responde»).
+let PRESIONANDO = false, PRESS_GRACIA_HASTA = 0;
+document.addEventListener("pointerdown", e => { if (e.target && e.target.closest && e.target.closest(".pcard")) PRESIONANDO = true; }, true);
+const soltarPress = () => { if (PRESIONANDO) { PRESIONANDO = false; PRESS_GRACIA_HASTA = Date.now() + 400; } };
+document.addEventListener("pointerup", soltarPress, true);
+document.addEventListener("pointercancel", soltarPress, true);
+const pressEnCurso = () => PRESIONANDO || Date.now() < PRESS_GRACIA_HASTA;
+
 async function refresh() {
   let d;
   try { d = await (await fetch("/api/estado", {cache:"no-store"})).json(); if (window.ordenar) window.ordenar(d); }
@@ -565,7 +576,7 @@ async function refresh() {
   // abiertas
   const now = new Date(d.ahora);
   for (const e of (d.ajustes?.estrategias || [])) AJ[e.id] = e;
-  $("open").innerHTML = d.abiertas.length ? d.abiertas.map(p => {
+  if (!pressEnCurso()) $("open").innerHTML = d.abiertas.length ? d.abiertas.map(p => {
     const left = (new Date(p.cierre_mercado) - now) / 1000;
     const unr = p.bid != null ? p.contratos * (p.bid - p.entrada) / 100 : null;
     return posCard(p, {nombre: p.nombre, pnl: unr, left,
@@ -865,7 +876,7 @@ function renderReal(r) {
     : '<tr><td class="mut">Todavía no hay operaciones reales.</td></tr>';
 
   const now = new Date();
-  $("realopen").innerHTML = r.abiertas.length ? r.abiertas.map(p => {
+  if (!pressEnCurso()) $("realopen").innerHTML = r.abiertas.length ? r.abiertas.map(p => {
     const left = (new Date(p.cierre_mercado) - now) / 1000;
     const vend = (p.vendidos_meta || 0) + (p.ventas || []).reduce((a, x) => a + x[0], 0);
     const aviso = (vend ? `<div class="note">${vend} contratos ya vendidos</div>` : "")
