@@ -2100,7 +2100,7 @@ class PaperBot:
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
                                                                      "precio_min", "precio_max", "seg_min", "seg_max", "candado", "candado_pct", "candado_piso", "candado_piso_pct", "zona_precio_c", "zona_segundos", "zona_distancia_c", "caida_min", "meta_c", "vender_en_c", "vender_pct", "stop_desde_max_c", "stop_desde_max_pct", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
-                                                                     "ventana_seg", "mov_min", "salida_seg", "giro_min")}
+                                                                     "ventana_seg", "mov_min", "salida_seg", "giro_min", "aviso_sonido")}   # v2.2.24: aviso_sonido SI viaja en el estado (sin esto el panel nunca veia el interruptor guardado: la casilla siempre salia desmarcada y avisarEntradas nunca sonaba)
                                             for s in self.cfg.get("estrategias", [])]},
             }
 

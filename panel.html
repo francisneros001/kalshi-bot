@@ -177,7 +177,7 @@ td.enom .note{min-width:0;max-width:none}
 <div id="mm">
  <div class="mm-h">
   <h1>Kalshi Money Maker <span class="tag gr">BOT DE PC · lee cada segundo</span> <span class="tag" id="mmConn">conectando…</span> <span class="tag" id="mmReal">DINERO REAL: —</span></h1>
-  <div class="ctl"><button class="b b1" id="mmOn">💰 Encender dinero real</button><button class="b b3" id="mmOff">⛔ Apagar dinero real</button><button class="b b2" id="sndBtn" onclick="activarSonido()">🔔 Sonido: activar/probar</button><label style="display:inline-flex;align-items:center;gap:6px;font-size:13px">Volumen <input type="range" id="sndVol" min="0" max="100" step="1" value="70" style="width:110px"></label><span class="tag" id="sndEst">Sonido: falta activarlo</span></div>
+  <div class="ctl"><button class="b b1" id="mmOn">💰 Encender dinero real</button><button class="b b3" id="mmOff">⛔ Apagar dinero real</button><button class="b b2" id="sndBtn" onclick="alternarSonido()">🔔 Sonido: activar/probar</button><label style="display:inline-flex;align-items:center;gap:6px;font-size:13px">Volumen <input type="range" id="sndVol" min="0" max="100" step="1" value="70" style="width:110px"></label><span class="tag" id="sndEst">Sonido: falta activarlo</span></div>
  </div>
  <p class="msg" id="mmMsg">Este es el bot de tu PC. Lee el libro de Kalshi en vivo cada segundo (precios reales). Abajo está el banco de pruebas completo.</p>
  <section class="card acc" aria-label="Cuenta de Kalshi">
@@ -614,12 +614,15 @@ const pressEnCurso = () => PRESIONANDO || Date.now() < PRESS_GRACIA_HASTA;
 // estrategia es solo el interruptor «Aviso con sonido al entrar» (aviso_sonido, apagado por
 // defecto, persistido en la config como un parametro mas). El sonido suena en ESTE navegador:
 // hace falta activarlo con un clic (politica de Chrome) y tener el panel abierto.
+// v2.2.24: el boton de sonido ahora ENCIENDE y APAGA (alternarSonido/sndEstadoTxt con tres
+// estados) y el bot expone aviso_sonido en /api/estado — sin eso el interruptor por estrategia
+// nunca mostraba lo guardado ni podia sonar (ver CAMBIOS-2.2.24.md).
 let ACTX = null, SND_ON = false, VISTAS_POS = null;
 let SND_VOL = 70;   // volumen global del aviso (0-100, defecto 70: que se oiga en la habitacion)
 try { const sv = localStorage.getItem("sndVol"); if (sv != null && sv !== "") SND_VOL = Math.max(0, Math.min(100, +sv || 0)); } catch (e) {}
-function sndEstadoTxt() { const e = $("sndEst"), b = $("sndBtn");
-  if (e) e.textContent = SND_ON ? "Sonido: activado" : "Sonido: falta activarlo";
-  if (b) b.textContent = SND_ON ? "🔔 Sonido: probar" : "🔔 Sonido: activar/probar"; }
+function sndEstadoTxt() { const e = $("sndEst"), b = $("sndBtn");   // v2.2.24: tres estados — activado / apagado / falta activarlo (antes no habia forma de apagar)
+  if (e) e.textContent = SND_ON ? "Sonido: activado" : (ACTX ? "Sonido: apagado" : "Sonido: falta activarlo");
+  if (b) b.textContent = SND_ON ? "🔕 Sonido: apagar" : (ACTX ? "🔔 Sonido: encender/probar" : "🔔 Sonido: activar/probar"); }
 function sonarAviso() {
   if (!SND_ON || !ACTX) return false;
   try {
@@ -637,7 +640,13 @@ function sonarAviso() {
     return true;
   } catch (e) { return false; }
 }
-function activarSonido() {   // primer clic: habilita el audio (gesto que exige Chrome) y prueba el sonido al volumen elegido
+function alternarSonido() {   // v2.2.24: el mismo boton ENCIENDE y APAGA el sonido del panel (Francisco: «esta la opcion de encender el alerta pero no esta de apagarlo»)
+  if (SND_ON) {   // apagar: se suspende el audio y no suena ninguna alerta mas hasta volver a encender
+    SND_ON = false;
+    try { if (ACTX && ACTX.state === "running") ACTX.suspend(); } catch (e) {}
+    sndEstadoTxt(); return;
+  }
+  // encender: crea/reanuda el AudioContext (gesto que exige Chrome) y prueba el sonido al volumen elegido
   try { if (!ACTX) ACTX = new (window.AudioContext || window.webkitAudioContext)(); if (ACTX.state === "suspended") ACTX.resume(); SND_ON = true; } catch (e) {}
   sndEstadoTxt(); sonarAviso();
 }
