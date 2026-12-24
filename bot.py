@@ -272,6 +272,30 @@ NUEVAS = [
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
      "zona_precio_c": 92, "zona_segundos": 180, "zona_distancia_c": 5},
+    # M-009 (Muse, 24 dic 2026, v2.2.26): clon EXACTO de M-001 restringido a las horas
+    # fuertes del estudio de horas de Diana (23 dic 2026, 940 operaciones cerradas del
+    # historial completo): picos a las 00-02h y a las 19h; huecos a las 06h (-$42.88
+    # combinadas entre M-001 y M-007) y 21h debil. Por orden de Francisco (24 dic 2026)
+    # corre EN PARALELO a M-001 como su control, pero solo puede ENTRAR de 00:00 a 02:59
+    # y de 19:00 a 19:59 (hora de Nueva York): horas_excluidas [[3, 19], [20, 24]]. El
+    # bloqueo de horario del motor (en_horario_excluido) solo cierra entradas; las
+    # salidas de posiciones abiertas NO se bloquean. Solo papel.
+    {"id": "m_fav_candado_horas", "nombre": "M-009 · M-001 solo horas fuertes (12-3 AM y 7 PM)",
+     "descripcion": "Clon exacto de M-001 (favorito 75-85c, faltan 9-11 min, candado en 92c) que solo puede entrar en las horas fuertes del estudio de horas del 23-dic (940 operaciones cerradas): de 12:00 a 2:59 AM y de 7:00 a 7:59 PM (hora de Nueva York). Las peores horas conocidas quedan fuera por construccion: las 6 AM (-$42.88 combinadas) y las 9 PM (debil). Creada el 24-dic-2026 por orden de Francisco; corre en papel en paralelo a M-001, que sigue intacta como control. Solo papel.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "candado": 92, "candado_piso": None,
+     "horas_excluidas": [[3, 19], [20, 24]]},
+    # M-010 (Muse, 24 dic 2026, v2.2.26): clon EXACTO de M-007 con la misma ventana de
+    # horas fuertes de M-009 (ver arriba): solo puede ENTRAR de 00:00 a 02:59 y de 19:00
+    # a 19:59 (hora de Nueva York). M-007 queda intacta y el cabeza a cabeza M-007 vs
+    # M-001 del 26-dic sigue sin cambios; M-010 corre en papel en paralelo como su
+    # version con filtro de horas. Solo papel.
+    {"id": "m_fav_zona_horas", "nombre": "M-010 · M-007 solo horas fuertes (12-3 AM y 7 PM)",
+     "descripcion": "Clon exacto de M-007 (favorito 75-85c, faltan 9-11 min, sin candado, trailing de zona 92c/180 s/5c) que solo puede entrar en las horas fuertes del estudio de horas del 23-dic (940 operaciones cerradas): de 12:00 a 2:59 AM y de 7:00 a 7:59 PM (hora de Nueva York). Las peores horas conocidas quedan fuera por construccion: las 6 AM (-$42.88 combinadas) y las 9 PM (debil). Creada el 24-dic-2026 por orden de Francisco; corre en papel en paralelo a M-007, que sigue intacta como control, y el cabeza a cabeza del 26-dic no cambia. Solo papel.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
+     "zona_precio_c": 92, "zona_segundos": 180, "zona_distancia_c": 5,
+     "horas_excluidas": [[3, 19], [20, 24]]},
     # M-001 Manual (Francisco, 19 dic 2026, v2.2.8): variante MANUAL de M-001, pedida por
     # Francisco tras el estudio semiautomatico del 19-dic: la discrecion solo tuvo valor en
     # la familia favorito, y el candado automatico saldria antes de que su criterio aplique.
@@ -375,6 +399,21 @@ NOMBRES = {
                    "tras esa venta no reentra en la ventana. Parametros congelados del estudio de reversa "
                    "final (trail5 · 92c · <=180 s): fuera de muestra la madre con trailing hizo +$83.02 "
                    "contra +$71.23 de M-001. Corre en papel en paralelo a M-001 para el cabeza a cabeza en vivo."),
+    "m_fav_candado_horas": ("M-009 · M-001 solo horas fuertes (12-3 AM y 7 PM)",
+                            "Clon exacto de M-001 (favorito 75-85c, faltan 9-11 min, candado en 92c) que solo "
+                            "puede entrar de 12:00 a 2:59 AM y de 7:00 a 7:59 PM (hora de Nueva York), las "
+                            "horas fuertes del estudio de horas del 23-dic (940 operaciones cerradas; fuera "
+                            "quedan las 6 AM, -$42.88 combinadas, y las 9 PM debil). Creada el 24-dic-2026 "
+                            "por orden de Francisco; corre en papel en paralelo a M-001, que sigue intacta "
+                            "como control. Solo papel."),
+    "m_fav_zona_horas": ("M-010 · M-007 solo horas fuertes (12-3 AM y 7 PM)",
+                         "Clon exacto de M-007 (favorito 75-85c, faltan 9-11 min, sin candado, trailing de "
+                         "zona 92c/180 s/5c) que solo puede entrar de 12:00 a 2:59 AM y de 7:00 a 7:59 PM "
+                         "(hora de Nueva York), las horas fuertes del estudio de horas del 23-dic (940 "
+                         "operaciones cerradas; fuera quedan las 6 AM, -$42.88 combinadas, y las 9 PM "
+                         "debil). Creada el 24-dic-2026 por orden de Francisco; corre en papel en paralelo "
+                         "a M-007, que sigue intacta como control, y el cabeza a cabeza del 26-dic no "
+                         "cambia. Solo papel."),
     "m_fav_manual": ("M-001 Manual (sin candado)",
                      "Variante manual de M-001: mismas entradas (favorito 75-85c, faltan 9-11 min), SIN candado en 92c y sin stops automaticos; solo conserva la venta automatica en el tope de 99c. Las demas salidas las decide Francisco a mano desde el panel. Nace apagada: se enciende solo durante sus sesiones manuales. Maximo una posicion abierta a la vez (limite del motor por estrategia). Solo papel."),
     "m_mod_manual": ("M-003 Manual",
