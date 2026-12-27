@@ -864,6 +864,58 @@ def _atlas_bb(bid):
     return min(int(bid // 5), 19)
 
 
+# ------------------------------------------------------- contador de riesgo
+# v2.2.28 (Francisco, 27 dic 2026: «un counter de riesgo basado en la
+# entrada, tiempo que le queda e historia promedio de comportamiento,
+# agregarlo al que ya tenemos de aguanta o vende», «que se mueva», «que se
+# siga alimentando» — esto ultimo, lo mas importante): junto al medidor del
+# atlas, la tarjeta de posicion lleva un CONTADOR DE RIESGO: el % historico
+# de PERDER aguantando hasta el vencimiento en situaciones comparables a
+# la de la posicion abierta (misma banda de precio de entrada, misma banda
+# de tiempo restante y misma banda de caida desde la entrada).
+#
+# Como se alimenta (continuo, nunca una foto fija):
+# - El MISMO seguidor del atlas (_atlas_observar) anota en cada trayectoria
+#   simulada su precio de entrada y el conjunto de ESTADOS DE RIESGO que
+#   visita: clave "eb,bt,db" con eb = banda de 5c de la entrada (como
+#   _atlas_bb), bt = banda de tiempo restante (la misma _atlas_bt del
+#   atlas) y db = banda de la caida desde la entrada en escalones de 5c
+#   (db = floor((entrada - bid)/5): 0 = en la entrada o hasta 4c abajo;
+#   negativo = el bid va POR ENCIMA de la entrada; 3 = caida de 15-19c).
+# - Al cerrarse la ventana, _atlas_finalizar anexa la trayectoria a
+#   datos/riesgo_tray.jsonl y la suma al acumulado en memoria
+#   (riesgo_vivo: celda -> [posiciones que pasaron por el estado,
+#   posiciones que terminaron PERDIENDO]; cada trayectoria cuenta UNA vez
+#   por estado visitado). El acumulado se recarga al arrancar desde ese
+#   mismo archivo, igual que el atlas.
+# - snapshot() sirve el acumulado CORRIENTE en cada refresco («riesgo»):
+#   el panel calcula el % siempre sobre la base completa y actualizada, y
+#   la tarjeta muestra el n de casos detras del numero y la fecha «datos
+#   hasta», que crecen solos ventana a ventana.
+# - LIMITE DOCUMENTADO: las trayectorias del estudio (12-17 dic) que
+#   siembran el atlas NO guardaron el precio de entrada por trayectoria ni
+#   los estados de caida, asi que el contador NO puede heredarlas: su base
+#   arranca vacia con esta version y crece desde su primer dia (la tarjeta
+#   lo dice con su n y su fecha; bajo el minimo, el panel muestra el
+#   estado gris «sin datos fuertes», nunca un numero inventado).
+# - Si algo del contador falla, el bot sigue con el ultimo payload bueno
+#   (_riesgo_payload) y el atlas no se entera: el contador nunca tumba al
+#   bot ni toca estrategias, salidas ni el dinero real (sigue apagado).
+RIESGO_TRAY_PATH = os.path.join(DATA, "riesgo_tray.jsonl")
+RIESGO_ESTADO_PATH = os.path.join(DATA, "riesgo_estado.json")
+
+
+def _riesgo_eb(entrada):
+    """Banda del precio de entrada: bandas de 5c como las del atlas."""
+    return min(int(entrada // 5), 19)
+
+
+def _riesgo_db(entrada, bid):
+    """Banda de la caida desde la entrada, en escalones de 5c. Se acota a
+    [-10, 17]: el rango posible con entradas de 50-99c y bids de 0-99c."""
+    return max(-10, min(17, int((entrada - bid) // 5)))
+
+
 class PaperBot:
     def __init__(self):
         asegurar_estrategias()
@@ -918,6 +970,16 @@ class PaperBot:
             self.atlas_vivo = {fam: {"celdas": {k: list(v) for k, v in b["celdas"].items()},
                                      "n": b["n"]}
                                for fam, b in ATLAS_BASE.items()}
+        # v2.2.28: contador de riesgo — acumulado propio que se alimenta del
+        # mismo seguidor del atlas; arranca vacio y crece ventana a ventana
+        self.riesgo_vivo = {"celdas": {}, "n": 0}
+        self.riesgo_meta = {"generado": None, "hasta": None}
+        self._riesgo_cache = None
+        try:
+            self._riesgo_cargar()
+        except Exception as e:
+            log(f"Contador de riesgo: no pude cargar el acumulado ({e}); arranco vacio")
+            self.riesgo_vivo = {"celdas": {}, "n": 0}
         self._save_state()
         self.real = RealTrader(BASE, DATA, log, today_et, now_utc, parse_time)
         self.real.update_cfg(self.cfg)
@@ -1783,6 +1845,46 @@ class PaperBot:
                         "n": c["n"], "hasta": self.atlas_meta.get("hasta")}
         return out
 
+    # ---------- contador de riesgo (v2.2.28): se alimenta del mismo seguidor ----------
+    def _riesgo_sumar(self, rec):
+        c = self.riesgo_vivo
+        c["n"] += 1
+        for k in rec.get("estados") or []:
+            cel = c["celdas"].setdefault(k, [0, 0])
+            cel[0] += 1
+            if not rec.get("gano"):
+                cel[1] += 1
+
+    def _riesgo_cargar(self):
+        self.riesgo_vivo = {"celdas": {}, "n": 0}
+        if os.path.exists(RIESGO_ESTADO_PATH):
+            with open(RIESGO_ESTADO_PATH, encoding="utf-8") as f:
+                self.riesgo_meta.update(json.load(f))
+        if os.path.exists(RIESGO_TRAY_PATH):
+            with open(RIESGO_TRAY_PATH, encoding="utf-8") as f:
+                for linea in f:
+                    linea = linea.strip()
+                    if linea:
+                        self._riesgo_sumar(json.loads(linea))
+
+    def _riesgo_payload(self):
+        # Se construye FRESCO en cada snapshot desde el acumulado corriente
+        # en memoria: el panel siempre lee la base completa y actualizada,
+        # nunca una foto del dia de la instalacion. Si algo falla, se sirve
+        # el ultimo payload bueno (nunca un numero inventado).
+        try:
+            celdas = dict(self.riesgo_vivo.get("celdas", {}))
+            out = {"generado": self.riesgo_meta.get("generado"),
+                   "hasta": self.riesgo_meta.get("hasta"),
+                   "n": self.riesgo_vivo.get("n", 0),
+                   "celdas": {k: [v[0], v[1]] for k, v in celdas.items()}}
+            self._riesgo_cache = out
+            return out
+        except Exception:
+            if self._riesgo_cache is not None:
+                return self._riesgo_cache
+            return {"generado": None, "hasta": None, "n": 0, "celdas": {}}
+
     def _atlas_observar(self, rows, now):
         """Sigue los ticks del ciclo (las mismas filas que van a
         datos/ticks_*.csv) y simula las entradas de las familias del atlas.
@@ -1818,6 +1920,12 @@ class PaperBot:
                         continue
                     k = f"{_atlas_bb(bid)},{_atlas_bt(seg)}"
                     tr["celdas"][k] = tr["celdas"].get(k, 0) + 1
+                    # v2.2.28: la misma trayectoria anota sus estados de
+                    # riesgo (banda de entrada, banda de tiempo, banda de
+                    # caida desde la entrada) para el contador de riesgo
+                    ent = tr.get("entrada")
+                    if ent is not None:
+                        tr["riesgo"][f"{_riesgo_eb(ent)},{_atlas_bt(seg)},{_riesgo_db(ent, bid)}"] = True
                 # (2) gestion de la posicion simulada: tope 99c (todas) y el
                 # candado de M-001 (favorito); la salida solo habilita la
                 # reentrada, no corta la trayectoria
@@ -1860,7 +1968,8 @@ class PaperBot:
                     ask = ya if lado == "yes" else na
                     st["pos"] = {"lado": lado, "entrada": ask, "max_bid": None}
                     st["traded"] = True
-                    st["trays"].append({"lado": lado, "t0": t, "celdas": {}})
+                    st["trays"].append({"lado": lado, "t0": t, "celdas": {},
+                                        "entrada": ask, "riesgo": {}})
 
     def _atlas_finalizar(self, clave):
         st = self._atlas_track.pop(clave, None)
@@ -1884,6 +1993,32 @@ class PaperBot:
             if dia > (self.atlas_meta.get("hasta") or ""):
                 self.atlas_meta["hasta"] = dia
             guardar_seguro(ATLAS_ESTADO_PATH, json.dumps(self.atlas_meta, ensure_ascii=False))
+        # v2.2.28: el contador de riesgo suma las MISMAS trayectorias, cada
+        # una con sus estados de riesgo y su resultado, a su propio
+        # acumulado persistente. Va en su propio try/except DESPUES de que
+        # el atlas ya quedo guardado: si esta parte falla, el bot sigue con
+        # el acumulado anterior del contador y no se inventa ningun dato.
+        try:
+            with self._atlas_lock:
+                sume = False
+                for tr in st["trays"]:
+                    estados = tr.get("riesgo") or {}
+                    if not estados:
+                        continue
+                    rec = {"dia": dia, "tk": clave[1], "fam": fam, "lado": tr["lado"],
+                           "gano": (tr["lado"] == "yes") == gano_yes,
+                           "entrada": tr.get("entrada"), "estados": sorted(estados)}
+                    with open(RIESGO_TRAY_PATH, "a", encoding="utf-8") as f:
+                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    self._riesgo_sumar(rec)
+                    sume = True
+                if sume:
+                    self.riesgo_meta["generado"] = now_utc().isoformat()
+                    if dia > (self.riesgo_meta.get("hasta") or ""):
+                        self.riesgo_meta["hasta"] = dia
+                    guardar_seguro(RIESGO_ESTADO_PATH, json.dumps(self.riesgo_meta, ensure_ascii=False))
+        except Exception as e:
+            log(f"Contador de riesgo: no pude sumar la ventana {clave[1]} ({e}); sigo con el acumulado anterior")
 
     def _close(self, pid, px, motivo, fee_out):
         if pid in self.positions:
@@ -2180,6 +2315,7 @@ class PaperBot:
                 "real": self.real.snapshot(),
                 "actualizacion": self.upd.snapshot(),
                 "atlas": self._atlas_payload(),
+                "riesgo": self._riesgo_payload(),
                 "sesion": self._sesion(),
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
