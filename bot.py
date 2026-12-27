@@ -296,6 +296,37 @@ NUEVAS = [
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
      "zona_precio_c": 92, "zona_segundos": 180, "zona_distancia_c": 5,
      "horas_excluidas": [[3, 19], [20, 24]]},
+    # M-013 (Muse, 26 dic 2026, v2.2.27): SOMBRA de validacion de la combinacion
+    # ganadora del estudio de combinaciones de Diana del 26-dic (ventana 19-25 dic,
+    # historial vivo + liquidaciones oficiales de Kalshi): primera entrada + SIN
+    # reentrada + AGUANTAR a resultado. En esa ventana, la combinacion sobre la
+    # entrada de M-001 habria dado +$53.94 (301 ops, 80.4% aciertos, +$0.179/op)
+    # contra -$26.65 de M-001 tal cual: sus 57 reentradas tras el candado perdieron
+    # -$44.62 (ganaron 32 y perdieron 25, pero la perdida promedio -$4.55 duplica
+    # la ganancia promedio +$2.16, con perdidas casi completas repetidas) y las
+    # salidas por proteccion restaron mas de lo que salvaron (aguantar todo:
+    # +$50.87 en M-001 y +$8.47 en M-007). OJO: el estudio NO es fuera de muestra
+    # (la combinacion se eligio sobre los mismos dias que la juzgan); esta
+    # estrategia existe para validarla con DIAS FRESCOS en papel antes de tocar
+    # ninguna estrategia viva. Entrada EXACTA de M-001 (favorito 75-85c, faltan
+    # 9-11 min, monto $10) y NINGUNA salida anticipada: sin candado, sin trailing
+    # de zona, sin meta ni stop, sin salida por tiempo y con la venta automatica
+    # en el tope APAGADA (vender_en_c None: real.niveles_salida devuelve
+    # vender=None y la posicion solo cierra con la liquidacion oficial de
+    # Kalshi). La reentrada queda en False y, sin salidas anticipadas, la
+    # posicion solo puede cerrar al vencimiento del mercado: maximo UNA entrada
+    # por ticker por construccion. Nace el mismo dia en que Francisco apago
+    # M-001, M-005 y M-009 (26-dic-2026, flags activa=false desde el panel: ya no
+    # abren, sus posiciones abiertas siguen su curso y liquidan normal); M-007,
+    # M-010 y M-001 Manual quedan intactas como controles. Solo papel: nunca
+    # entra en una ruta de dinero real.
+    {"id": "m_fav_sin_reentrada", "nombre": "M-013 · Sombra combinación: sin reentrada + aguantar",
+     "descripcion": "Sombra de validacion de la combinacion ganadora del estudio de combinaciones del 26-dic: entrada exacta de M-001 (favorito 75-85c, faltan 9-11 min, $10), UNA sola entrada por ticker (sin reentrada) y aguantar hasta la liquidacion oficial de Kalshi, sin ninguna salida anticipada (sin candado, sin trailing de zona, sin meta/stop, sin salida por tiempo, sin venta en el tope de 99c). En la ventana 19-25 dic esa combinacion habria dado +$53.94 contra -$26.65 de M-001 tal cual, pero el estudio no es fuera de muestra: esta estrategia corre en papel con dias frescos para validarla antes de tocar ninguna viva. Creada el 26-dic-2026 por orden de Francisco, el mismo dia que apago M-001, M-005 y M-009. Solo papel.",
+     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
+     "meta_c": None, "stop_c": None, "candado": None, "candado_piso": None,
+     "vender_en_c": None, "vender_pct": None,
+     "reentrada": False, "salida_tiempo": False},
     # M-001 Manual (Francisco, 19 dic 2026, v2.2.8): variante MANUAL de M-001, pedida por
     # Francisco tras el estudio semiautomatico del 19-dic: la discrecion solo tuvo valor en
     # la familia favorito, y el candado automatico saldria antes de que su criterio aplique.
@@ -414,6 +445,15 @@ NOMBRES = {
                          "debil). Creada el 24-dic-2026 por orden de Francisco; corre en papel en paralelo "
                          "a M-007, que sigue intacta como control, y el cabeza a cabeza del 26-dic no "
                          "cambia. Solo papel."),
+    "m_fav_sin_reentrada": ("M-013 · Sombra combinación: sin reentrada + aguantar",
+                            "Entrada exacta de M-001 (favorito 75-85c, faltan 9-11 min, $10), una sola "
+                            "entrada por ticker y aguantar hasta la liquidacion oficial de Kalshi, sin "
+                            "ninguna salida anticipada (ni candado, ni trailing de zona, ni venta en el "
+                            "tope de 99c). Sombra de validacion con dias frescos de la combinacion "
+                            "ganadora del estudio de combinaciones del 26-dic (en la ventana 19-25 dic "
+                            "habria dado +$53.94 contra -$26.65 de M-001 tal cual; el estudio no es "
+                            "fuera de muestra). Creada el 26-dic-2026 por orden de Francisco, el mismo "
+                            "dia que apago M-001, M-005 y M-009. Solo papel."),
     "m_fav_manual": ("M-001 Manual (sin candado)",
                      "Variante manual de M-001: mismas entradas (favorito 75-85c, faltan 9-11 min), SIN candado en 92c y sin stops automaticos; solo conserva la venta automatica en el tope de 99c. Las demas salidas las decide Francisco a mano desde el panel. Nace apagada: se enciende solo durante sus sesiones manuales. Maximo una posicion abierta a la vez (limite del motor por estrategia). Solo papel."),
     "m_mod_manual": ("M-003 Manual",
