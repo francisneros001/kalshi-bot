@@ -907,6 +907,30 @@ def _atlas_bb(bid):
 # - Si algo del contador falla, el bot sigue con el ultimo payload bueno
 #   (_riesgo_payload) y el atlas no se entera: el contador nunca tumba al
 #   bot ni toca estrategias, salidas ni el dinero real (sigue apagado).
+#
+# v2.2.30 (Francisco, 28 dic 2026: «quiero que le pongas el medidor de
+# atlas a todas las estrategias»): el medidor (atlas + contador) cubre
+# TODAS las estrategias, en la tarjeta y en la alimentacion:
+# - Tarjeta: el medidor del atlas se elige por la FAMILIA (tipo) de la
+#   estrategia (panel.html): favorito -> atlas favorito, modelo -> atlas
+#   modelo. Antes solo lo llevaban M-001, M-005 y M-001 Manual; M-007,
+#   M-010, M-013 y M-009 no mostraban medidor.
+# - Alimentacion: ademas de las trayectorias simuladas del seguidor del
+#   atlas, el contador suma la trayectoria REAL de cada posicion de papel
+#   que se cierra, de CUALQUIER estrategia y mercado: los estados de
+#   riesgo que la posicion vivio (desde su propia ruta de bids) con el
+#   resultado de AGUANTAR hasta el vencimiento — el propio si cerro por
+#   resultado; si cerro temprano (candado, trailing, meta, stop, manual),
+#   _resolver_riesgo lo suma al liquidarse la ventana en Kalshi, con el
+#   resultado verdadero. Cada trayectoria lleva fam = id de la estrategia
+#   y el payload expone el conteo por fuente («fams»).
+# - El % sigue siendo GLOBAL (todas las trayectorias juntas): la situacion
+#   comparable la definen entrada/tiempo/caida, no la regla de salida de
+#   cada estrategia — aguantar hasta el vencimiento es lo mismo para
+#   todas — y por estrategia las celdas casi nunca juntarian los 30 casos
+#   minimos (M-010 lleva ~26 operaciones en total): el medidor mostraria
+#   «sin datos fuertes» casi siempre. Juntas, la base crece mas rapido y
+#   el n visible es el de la base completa, como pidio Francisco.
 RIESGO_TRAY_PATH = os.path.join(DATA, "riesgo_tray.jsonl")
 RIESGO_ESTADO_PATH = os.path.join(DATA, "riesgo_estado.json")
 
@@ -1237,6 +1261,7 @@ class PaperBot:
             self._barrer_ordenes(now)
             self._settle(now)
             self._resolver_cf(now)   # v2.2.20: contrafactual de la M-003 Manual
+            self._resolver_riesgo(now)   # v2.2.30: trayectorias de posiciones de TODAS las estrategias al contador de riesgo
         try:
             self._atlas_observar(tick_rows, now)   # v2.2.22: el atlas se alimenta en vivo
         except Exception as e:
@@ -1855,6 +1880,10 @@ class PaperBot:
     def _riesgo_sumar(self, rec):
         c = self.riesgo_vivo
         c["n"] += 1
+        fam = rec.get("fam")   # v2.2.30: conteo por fuente (fav/mod simuladas o el id de la estrategia duena de la posicion)
+        if fam:
+            fams = c.setdefault("fams", {})
+            fams[fam] = fams.get(fam, 0) + 1
         for k in rec.get("estados") or []:
             cel = c["celdas"].setdefault(k, [0, 0])
             cel[0] += 1
@@ -1883,6 +1912,7 @@ class PaperBot:
             out = {"generado": self.riesgo_meta.get("generado"),
                    "hasta": self.riesgo_meta.get("hasta"),
                    "n": self.riesgo_vivo.get("n", 0),
+                   "fams": dict(self.riesgo_vivo.get("fams", {})),
                    "celdas": {k: [v[0], v[1]] for k, v in celdas.items()}}
             self._riesgo_cache = out
             return out
@@ -1890,6 +1920,103 @@ class PaperBot:
             if self._riesgo_cache is not None:
                 return self._riesgo_cache
             return {"generado": None, "hasta": None, "n": 0, "celdas": {}}
+
+    # ---------- v2.2.30: el contador tambien se alimenta de las posiciones del bot ----------
+    def _riesgo_estados_pos(self, pos):
+        """Estados de riesgo (eb,bt,db) que la posicion VIVIO mientras estuvo
+        abierta, desde su propia ruta de bids (la misma que pinta su grafica):
+        para cada punto, seg = segundos que faltaban para el cierre de su
+        ventana en ese instante."""
+        ent = pos.get("entrada")
+        cierre = parse_time(pos.get("cierre_mercado") or "")
+        if ent is None or cierre is None:
+            return []
+        cts = cierre.timestamp()
+        estados = {}
+        for t, bid in pos.get("ruta") or []:
+            if bid is None:
+                continue
+            estados[f"{_riesgo_eb(ent)},{_atlas_bt(cts - t)},{_riesgo_db(ent, bid)}"] = True
+        return sorted(estados)
+
+    def _riesgo_anotar(self, rec):
+        """Anexa una trayectoria al archivo del contador, la suma al acumulado
+        vivo y actualiza su meta: el mismo formato y la misma persistencia
+        que las trayectorias del seguidor del atlas."""
+        with open(RIESGO_TRAY_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        self._riesgo_sumar(rec)
+        self.riesgo_meta["generado"] = now_utc().isoformat()
+        dia = rec.get("dia")
+        if dia and dia > (self.riesgo_meta.get("hasta") or ""):
+            self.riesgo_meta["hasta"] = dia
+        guardar_seguro(RIESGO_ESTADO_PATH, json.dumps(self.riesgo_meta, ensure_ascii=False))
+
+    def _riesgo_desde_posicion(self, pos, rec, px, motivo):
+        """Al cerrarse una posicion de papel de CUALQUIER estrategia, su
+        trayectoria alimenta el contador con el resultado de AGUANTAR hasta
+        el vencimiento: si cerro por resultado, ese resultado ES el de
+        aguantar y se suma en el acto; si cerro temprano (candado, trailing,
+        meta, stop, manual), la operacion queda rk_estado='pendiente' y
+        _resolver_riesgo la suma cuando Kalshi liquide la ventana, con el
+        resultado verdadero. Los estados son solo los que la posicion vivio
+        abierta (su ruta se corta al cerrar): no se inventa el tramo que no
+        vivio. El llamador lo envuelve en try/except: si algo falla, el
+        cierre sigue intacto. Solo papel: real.py no se toca y la tarjeta
+        real lee la misma base global."""
+        estados = self._riesgo_estados_pos(pos)
+        if not estados:
+            return
+        if motivo.startswith("resultado"):
+            self._riesgo_anotar({"dia": _atlas_dia_ticker(pos["ticker"]), "tk": pos["ticker"],
+                                  "fam": pos["estrategia"], "lado": pos["lado"],
+                                  "gano": px >= 100, "entrada": pos.get("entrada"),
+                                  "estados": estados, "fuente": "posicion"})
+        else:
+            rec["rk_estado"] = "pendiente"
+            rec["rk_estados"] = estados
+            rec["rk_cierre"] = pos.get("cierre_mercado")
+
+    def _resolver_riesgo(self, now):
+        """Liquida las trayectorias de posiciones cerradas temprano
+        (rk_estado='pendiente') cuando Kalshi publica el resultado de su
+        ventana: el patron de _resolver_cf de la M-003 Manual, extendido a
+        TODAS las estrategias."""
+        pend = [c for c in self.closed if c.get("rk_estado") == "pendiente"]
+        if not pend:
+            return
+        if not hasattr(self, "_rk_check"):
+            self._rk_check = {}
+        cambio = False
+        for rec in pend:
+            cierre = parse_time(rec["rk_cierre"]) if rec.get("rk_cierre") else None
+            if cierre is None or now < cierre:
+                continue
+            tk = rec["ticker"]
+            if time.time() - self._rk_check.get(tk, 0) < 10:
+                continue
+            self._rk_check[tk] = time.time()
+            try:
+                m = get_json(f"{KALSHI}/markets/{tk}").get("market", {})
+            except Exception:
+                continue
+            res = (m.get("result") or "").lower()
+            if res not in ("yes", "no"):
+                continue
+            try:
+                self._riesgo_anotar({"dia": _atlas_dia_ticker(tk), "tk": tk,
+                                      "fam": rec["estrategia"], "lado": rec["lado"],
+                                      "gano": res == rec["lado"],
+                                      "entrada": rec.get("entrada"),
+                                      "estados": rec.get("rk_estados") or [],
+                                      "fuente": "posicion"})
+            except Exception as e:
+                log(f"Contador de riesgo: no pude sumar la posicion #{rec.get('id')} de {rec.get('estrategia')} ({e}); queda pendiente")
+                continue
+            rec["rk_estado"] = "listo"
+            cambio = True
+        if cambio:
+            self._save_state()
 
     def _atlas_observar(self, rows, now):
         """Sigue los ticks del ciclo (las mismas filas que van a
@@ -2069,6 +2196,13 @@ class PaperBot:
             rec["cf_cierre"] = pos.get("cierre_mercado")
             rec["cf_fee_entrada"] = pos.get("comision_entrada", 0.0)
         self.closed.append(rec)
+        # v2.2.30: la trayectoria de ESTA posicion (cualquier estrategia)
+        # alimenta el contador de riesgo; si esta parte falla, el cierre
+        # sigue intacto y no se inventa ningun dato.
+        try:
+            self._riesgo_desde_posicion(pos, rec, px, motivo)
+        except Exception as e:
+            log(f"Contador de riesgo: no pude anotar la posicion #{pid} de {pos.get('estrategia')} ({e}); el cierre sigue")
         if pid in self.realista_pend:
             cierre = {"motivo": motivo, "px": px, "pnl_papel": round(pnl, 2), "contratos_papel": qty}
             if motivo.startswith("resultado"):
