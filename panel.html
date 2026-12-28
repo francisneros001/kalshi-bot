@@ -789,7 +789,9 @@ async function refresh() {
 
   // estadisticas
   let h = `<tr><th>Estrategia</th><th>Hoy: op.</th><th>Aciertos</th><th>P&L hoy</th><th>Total: op.</th><th>Aciertos</th><th>Gan. media</th><th>Pérd. media</th><th>P&L total</th><th>Días +</th><th></th></tr>`;
+  const nApag = d.estadisticas.filter(s => !s.activa).length;   // v2.2.29: cuantas apagadas hay (para el control «Ver ocultas»)
   for (const s of d.estadisticas) {
+    if (!s.activa && !VER_OCULTAS) continue;   // v2.2.29: apagada = oculta de la lista principal, sigue en los datos
     const a = s.hoy, b = s.total;
     h += `<tr><td class="enom" title="${esc(s.descripcion || "")}"><b>${esc(s.nombre)}</b><div class="note">${esc(s.estado || "")}</div></td>
       <td>${a.operaciones}</td><td>${a.aciertos_pct ?? "—"}${a.aciertos_pct != null ? "%" : ""}</td><td class="${cls(a.pnl)}">${money(a.pnl)}</td>
@@ -798,6 +800,7 @@ async function refresh() {
       <td class="neg">${b.perdida_media != null ? money(b.perdida_media) : "—"}</td>
       <td class="${cls(b.pnl)}"><b>${money(b.pnl)}</b></td><td>${s.dias_positivos}</td><td><button class="sm" onclick="resetCuentas('estrategia', '${esc(s.id)}')">↺ Reiniciar</button></td></tr>`;
   }
+  if (nApag) h += `<tr><td colspan="11"><button class="sm" onclick="verOcultas()">${VER_OCULTAS ? "Ocultar las apagadas" : "👁 Ver ocultas (" + nApag + " apagada" + (nApag === 1 ? "" : "s") + ")"}</button></td></tr>`;   // v2.2.29
   $("stats").innerHTML = h;
 
   // abiertas
@@ -873,6 +876,8 @@ async function post(url) {
   refresh();
 }
 let ajListo = false, ajFirma = "", ajSucio = false;   // ajFirma: ajustes que muestra el formulario; ajSucio: hay cambios sin guardar
+let VER_OCULTAS = false;   // v2.2.29: las estrategias apagadas se ocultan de las listas principales (estadisticas y ajustes); el control «Ver ocultas» las muestra sin borrar nada ni detener su historial
+function verOcultas() { VER_OCULTAS = !VER_OCULTAS; ajListo = false; refresh(); }
 document.addEventListener("input", ev => { if (ev.target.closest && ev.target.closest("#ajtabla, #ajreal") && !ev.target.classList.contains("a-act")) ajSucio = true; }, true);
 const tile = (lbl, val, k) => `<div class="tile"><div class="lbl">${lbl}</div><div class="val ${k || ""}">${val}</div></div>`;
 function renderCuenta(d) {
@@ -985,15 +990,16 @@ function renderAjustes(d) {
   const u = d.actualizacion;
   $("ajupd").innerHTML = `<div class="row"><label><input type="checkbox" id="u-act" ${u.activado ? "checked" : ""}> Instalar actualizaciones solas (revisa cada ${u.cada_min} min)</label>
     <label>Código de acceso de GitHub (solo si el repositorio es privado) <input type="text" id="u-token" size="30" placeholder="${u.token_puesto ? "ya puesto · escribe - para borrarlo" : "vacío"}"></label></div>`;
-  const ests = d.ajustes.estrategias, r = d.real;
+  const ests = d.ajustes.estrategias, r = d.real; let nOcAj = 0;   // v2.2.29: apagadas ocultas en el formulario (siguen guardadas en el servidor; guardar() solo envia las visibles y el resto conserva su estado)
   let h = `<tr><th>Estrategia</th><th>Activa<div class="note">(activa) Marcada: la estrategia opera en papel. Desmarcada: no abre operaciones; su historial se queda.</div></th><th>Monto $<div class="note">(monto) Dólares por operación: al mismo precio, más monto = más contratos. No cambia la señal, solo el tamaño.</div></th><th>Meta %<div class="note">(meta_pct) Vende cuando el precio de venta (bid) sube este % sobre la entrada; vacío = sin meta, espera el resultado. Al guardar, la meta nueva también se aplica a las operaciones ya abiertas de la estrategia.</div></th><th>Stop %<div class="note">(stop_pct) Vende cuando el bid cae este % bajo la entrada; vacío = sin stop. Al guardar, el stop nuevo también se aplica a las ya abiertas.</div></th><th>Máx./día<div class="note">(max_por_dia) Máximo de operaciones por día (día de Nueva York, contando abiertas y cerradas de hoy); vacío = sin límite.</div></th></tr>`;
-  for (const s of ests) h += `<tr data-id="${esc(s.id)}"><td><input type="text" class="a-nom" maxlength="80" size="34" style="font-weight:700" title="Toca para cambiar el nombre y luego Guardar" value="${esc(s.nombre)}"> <button class="sm" title="Borrar estrategia" onclick="borrarEst('${esc(s.id)}')">🗑 Borrar</button>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}</td>
+  for (const s of ests) { if (!s.activa && !VER_OCULTAS) { nOcAj++; continue; } h += `<tr data-id="${esc(s.id)}"><td><input type="text" class="a-nom" maxlength="80" size="34" style="font-weight:700" title="Toca para cambiar el nombre y luego Guardar" value="${esc(s.nombre)}"> <button class="sm" title="Borrar estrategia" onclick="borrarEst('${esc(s.id)}')">🗑 Borrar</button>${s.descripcion ? `<div class="note">${esc(s.descripcion)}</div>` : ""}</td>
     <td><input type="checkbox" class="a-act" ${s.activa ? "checked" : ""}></td>
     <td><input type="number" class="a-monto" min="1" step="1" value="${v(s.monto)}"></td>
     <td><input type="number" class="a-meta" min="0" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
     <td><input type="number" class="a-stop" min="0" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td>
     <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>
-    <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])} · la explicación de cada campo aparece al pasar el ratón sobre él</summary><div class="prgrid"><label title="Si esta estrategia abre una posición, el panel reproduce el aviso sonoro (un solo sonido para todas las estrategias). Hay que activar el sonido con el botón 🔔 Sonido de arriba y tener el panel abierto en este navegador."><input type="checkbox" class="p-in" data-k="aviso_sonido" ${s.aviso_sonido ? "checked" : ""}> 🔔 Aviso con sonido al entrar</label>${camposPr(s)}</div></details></td></tr>`;
+    <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])} · la explicación de cada campo aparece al pasar el ratón sobre él</summary><div class="prgrid"><label title="Si esta estrategia abre una posición, el panel reproduce el aviso sonoro (un solo sonido para todas las estrategias). Hay que activar el sonido con el botón 🔔 Sonido de arriba y tener el panel abierto en este navegador."><input type="checkbox" class="p-in" data-k="aviso_sonido" ${s.aviso_sonido ? "checked" : ""}> 🔔 Aviso con sonido al entrar</label>${camposPr(s)}</div></details></td></tr>`; }
+  if (nOcAj || VER_OCULTAS) h += `<tr><td colspan="6"><button class="sm" onclick="verOcultas()">${VER_OCULTAS ? "Ocultar las apagadas" : "👁 Ver ocultas (" + nOcAj + " apagada" + (nOcAj === 1 ? "" : "s") + ")"}</button></td></tr>`;   // v2.2.29
   $("ajtabla").innerHTML = h;
   const nb = $("ne-base"); if (nb && document.activeElement !== nb) { const v0 = nb.value; nb.innerHTML = ests.map(s => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join(""); if (v0) nb.value = v0; }
   document.querySelectorAll("#ajtabla .a-act").forEach(x => x.addEventListener("change", () => guardar(true)));

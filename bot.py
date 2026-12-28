@@ -272,6 +272,12 @@ NUEVAS = [
      "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None,
      "zona_precio_c": 92, "zona_segundos": 180, "zona_distancia_c": 5},
+    # SEGURO DE RESIEMBRA (v2.2.29, 27 dic 2026): M-009 nace APAGADA al sembrarse.
+    # Es el estado que Francisco decidio el 26-dic-2026 (apagada, historial intacto).
+    # Antes nacia encendida por fabrica: tras la reversion de config.json que Dropbox
+    # hizo el 27-dic-2026 a las 19:07:42 EST (volvio un config de ~23/24-dic y M-009,
+    # M-010 y M-013 desaparecieron del bot), un reinicio la habria resucitado ENCENDIDA
+    # contra la decision del dueno. M-010 y M-013 nacen encendidas, como se decidio.
     # M-009 (Muse, 24 dic 2026, v2.2.26): clon EXACTO de M-001 restringido a las horas
     # fuertes del estudio de horas de Diana (23 dic 2026, 940 operaciones cerradas del
     # historial completo): picos a las 00-02h y a las 19h; huecos a las 06h (-$42.88
@@ -282,7 +288,7 @@ NUEVAS = [
     # salidas de posiciones abiertas NO se bloquean. Solo papel.
     {"id": "m_fav_candado_horas", "nombre": "M-009 · M-001 solo horas fuertes (12-3 AM y 7 PM)",
      "descripcion": "Clon exacto de M-001 (favorito 75-85c, faltan 9-11 min, candado en 92c) que solo puede entrar en las horas fuertes del estudio de horas del 23-dic (940 operaciones cerradas): de 12:00 a 2:59 AM y de 7:00 a 7:59 PM (hora de Nueva York). Las peores horas conocidas quedan fuera por construccion: las 6 AM (-$42.88 combinadas) y las 9 PM (debil). Creada el 24-dic-2026 por orden de Francisco; corre en papel en paralelo a M-001, que sigue intacta como control. Solo papel.",
-     "tipo": "favorito", "activa": True, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
+     "tipo": "favorito", "activa": False, "precio_min": 75, "precio_max": 85, "seg_min": 540, "seg_max": 660,
      "meta_pct": None, "stop_pct": None, "monto": 10, "max_por_dia": None, "candado": 92, "candado_piso": None,
      "horas_excluidas": [[3, 19], [20, 24]]},
     # M-010 (Muse, 24 dic 2026, v2.2.26): clon EXACTO de M-007 con la misma ventana de
