@@ -514,6 +514,64 @@ def mantener_despierta():
             pass
 
 
+def asegurar_arranque_windows():
+    """v2.2.32 (pedido de Francisco, 30 dic 2026): el bot arranca solo con Windows.
+
+    Deja creado (o corregido) el acceso directo "Bot Kalshi.lnk" en la carpeta
+    Inicio del usuario, apuntando a INICIAR-Windows.bat de ESTA carpeta y con
+    esta carpeta como directorio de trabajo: al iniciar sesion en Windows se
+    lanza exactamente lo mismo que Francisco abre hoy a mano (mismo lanzador,
+    mismo proceso, misma carpeta). Si el acceso ya existe y apunta bien, no
+    toca nada. Se revisa en cada arranque y se repara solo si la carpeta se
+    mueve: al pasar el bot a otra PC basta abrirlo una vez a mano y el
+    arranque automatico queda instalado en esa PC. Solo Windows; cualquier
+    fallo se anota en el registro y NUNCA detiene al bot. Sin duplicados: la
+    entrada es una sola, el Inicio de Windows corre una vez por inicio de
+    sesion, y una segunda copia del bot no podria abrir el panel (el puerto
+    ya esta ocupado) y muere sin operar.
+    """
+    if os.name != "nt":
+        return
+    try:
+        import subprocess
+        destino = os.path.join(BASE, "INICIAR-Windows.bat")
+        if not os.path.exists(destino):
+            log("ARRANQUE AUTOMATICO: no esta INICIAR-Windows.bat en esta carpeta; no se instala.")
+            return
+        inicio = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows",
+                              "Start Menu", "Programs", "Startup")
+        if not os.path.isdir(inicio):
+            log("ARRANQUE AUTOMATICO: no encontre la carpeta Inicio de Windows; no se instala.")
+            return
+        acceso = os.path.join(inicio, "Bot Kalshi.lnk")
+
+        def psq(s):
+            return "'" + s.replace("'", "''") + "'"
+
+        script = (
+            "$ErrorActionPreference='Stop';"
+            "$w=New-Object -ComObject WScript.Shell;"
+            f"$p={psq(acceso)};$t={psq(destino)};$d={psq(BASE)};"
+            "if(Test-Path $p){$a=$w.CreateShortcut($p);"
+            "if($a.TargetPath -eq $t -and $a.WorkingDirectory -eq $d){'OK';exit}}"
+            "$s=$w.CreateShortcut($p);$s.TargetPath=$t;$s.WorkingDirectory=$d;"
+            "$s.Description='Bot Kalshi - arranque automatico al iniciar sesion';$s.Save();'CREADO'"
+        )
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        salida = (r.stdout or "").strip()
+        if "CREADO" in salida:
+            log("ARRANQUE AUTOMATICO: acceso 'Bot Kalshi' instalado en la carpeta Inicio "
+                "de Windows; desde el proximo inicio de sesion el bot arrancara solo.")
+        elif "OK" not in salida:
+            detalle = (r.stderr or salida or "sin detalle").strip()[:200]
+            log(f"ARRANQUE AUTOMATICO: no se pudo instalar el acceso de Inicio ({detalle}).")
+    except Exception as e:
+        log(f"ARRANQUE AUTOMATICO: no se pudo revisar el arranque con Windows ({e}).")
+
+
 def log(msg):
     stamp = dt.datetime.now().strftime("%H:%M:%S")
     try:
@@ -2926,6 +2984,7 @@ def main():
     host, port = cfg.get("host", "127.0.0.1"), int(cfg.get("puerto", 8080))
     srv = ThreadingHTTPServer((host, port), Handler)
     mantener_despierta()
+    threading.Thread(target=asegurar_arranque_windows, daemon=True).start()
     url = f"http://localhost:{port}"
     log(f"Panel en {url}  (cierra esta ventana para detener el bot)")
     if host in ("127.0.0.1", "localhost") and "--sin-navegador" not in sys.argv:
