@@ -12,6 +12,8 @@
   header h1 { font-size:17px; margin:0; }
   .pill { padding:2px 10px; border-radius:99px; font-size:12px; background:#2a2f37; }
   .ok { background:#173d2a; color:#7be0a6; } .bad { background:#4a1d1b; color:#ff9a94; }
+  .mtag { padding:1px 8px; border-radius:99px; font-size:11px; font-weight:700; background:#2a2f37; color:var(--tx); white-space:nowrap; }
+  .mtag.btc { background:#4a3410; color:#f5b04c; } .mtag.sp { background:#1d3d7a; color:#9ec2ff; }
   main { padding:16px 20px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
   section { min-width:0; }
   td .note { white-space:normal; min-width:240px; max-width:460px; }
@@ -403,6 +405,17 @@ const c = v => v == null ? "—" : Math.round(v) + "¢";
 const mmss = s => { s = Math.max(0, s|0); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); };
 const hora = iso => iso ? new Date(iso).toLocaleTimeString("es-US", {hour:"2-digit", minute:"2-digit", second:"2-digit"}) : "—";
 const lado = s => s === "yes" ? "SÍ (sube)" : "NO (baja)";
+// v2.2.31: etiqueta del MERCADO de cada operacion (pedido de Francisco,
+// 30 dic 2026: «un tab que diga en donde se hizo la operacion: bitcoin, spy
+// etc»). Se deriva del registro: mercado_nombre si el bot lo trae; si no, del
+// ticker (KXBTC15M -> Bitcoin, KXINX15M -> S&P 500; otra serie -> su prefijo).
+const MERCADOS_TICKER = {KXBTC15M: "Bitcoin", KXINX15M: "S&P 500"};
+const mercadoTag = t => {
+  const tk = String(t.ticker || ""), serie = tk.split("-")[0];
+  const nom = t.mercado_nombre || MERCADOS_TICKER[serie] || serie || t.mercado || "—";
+  const k = t.mercado === "btc" || serie === "KXBTC15M" ? "btc" : (t.mercado === "sp500" || serie === "KXINX15M" ? "sp" : "");
+  return `<span class="mtag ${k}" title="${esc(tk)}">${esc(nom)}</span>`;
+};
 const esc = s => String(s ?? "").replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 
 const AJ = {};  // estrategia -> {escalones, trailing}
@@ -656,7 +669,7 @@ function cuadroEstrategia(p, tipo, src) {
   }
   const hm = iso => iso ? new Date(iso).toLocaleTimeString("es-US", {hour: "2-digit", minute: "2-digit"}) : "—";
   const ult = (src.cerradas || []).filter(x => x.estrategia === p.estrategia).slice(0, 5);
-  const filas = ult.length ? ult.map(x => `<div class="pbrow"><span>${hm(x.cerrada)} · ${x.lado === "yes" ? "SÍ" : "NO"} · ${c(x.entrada)}→${c(x.salida)}</span><b class="${cls(x.pnl)}">${money(x.pnl)}</b></div>`).join("")
+  const filas = ult.length ? ult.map(x => `<div class="pbrow"><span>${hm(x.cerrada)} · ${mercadoTag(x)} · ${x.lado === "yes" ? "SÍ" : "NO"} · ${c(x.entrada)}→${c(x.salida)}</span><b class="${cls(x.pnl)}">${money(x.pnl)}</b></div>`).join("")
     : '<div class="note">Sin operaciones cerradas todavía.</div>';
   return `<div class="posbox"><div class="note" style="margin:0 0 4px"><b>Su cuenta en ${esPapel ? "papel" : "real"}</b> · solo esta estrategia (total)</div>
   <div class="pbfig"><div><span>Cerradas</span><b>${n}</b></div><div><span>Ganado</span><b class="pos">${money(gan)}</b></div><div><span>Perdido</span><b class="neg">${money(per)}</b></div><div><span>Neto</span><b class="${cls(neto)}">${money(neto)}</b></div><div><span>Abierto ahora</span><b class="${cls(abierto)}">${money(abierto)}</b></div></div>
@@ -853,9 +866,9 @@ async function refresh() {
   }
 
   // cerradas
-  h = `<tr><th>#</th><th>Hora</th><th>Estrategia</th><th>Lado</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>Comisiones</th><th>P&L</th></tr>`;
+  h = `<tr><th>#</th><th>Hora</th><th>Estrategia</th><th>Mercado</th><th>Lado</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>Comisiones</th><th>P&L</th></tr>`;
   for (const t of d.cerradas) {
-    h += `<tr><td>${t.id}</td><td>${hora(t.cerrada)}</td><td title="${esc(NOMBRES[t.estrategia] || t.nombre || t.estrategia)}"><b>${esc((NOMBRES[t.estrategia] || t.nombre || t.estrategia).split(" · ")[0])}</b></td><td>${lado(t.lado)}</td>
+    h += `<tr><td>${t.id}</td><td>${hora(t.cerrada)}</td><td title="${esc(NOMBRES[t.estrategia] || t.nombre || t.estrategia)}"><b>${esc((NOMBRES[t.estrategia] || t.nombre || t.estrategia).split(" · ")[0])}</b></td><td>${mercadoTag(t)}</td><td>${lado(t.lado)}</td>
       <td>${c(t.entrada)}</td><td>${c(t.salida)}</td><td>${esc(t.motivo)}${t.cf_pnl != null ? `<div class="note">si aguantaba: <b>${money(t.cf_pnl)}</b> · dif ${money(t.cf_dif)}</div>` : (t.cf_estado === "pendiente" ? '<div class="note">si aguantaba: pendiente del resultado</div>' : "")}</td><td>$${t.comisiones.toFixed(2)}</td>
       <td class="${cls(t.pnl)}"><b>${money(t.pnl)}</b></td></tr>`;
   }
@@ -1136,8 +1149,8 @@ function renderReal(r) {
       boton: aviso + (left > 0 ? `<button class="sm danger" onclick="cerrar('real','${p.id}')">Vender ahora a ${c(p.bid)}</button>` : "")}), "real", cuadroEstrategia(p, "real", r));
   }).join("") : '<p class="mut">Ninguna posición real abierta.</p>';
 
-  let t = `<tr><th>Hora</th><th>Estrategia</th><th>Lado</th><th>Contratos</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>P&L</th></tr>`;
-  for (const x of r.cerradas) t += `<tr><td>${hora(x.cerrada)}</td><td title="${esc(NOMBRES[x.estrategia] || x.nombre || x.estrategia)}"><b>${esc((NOMBRES[x.estrategia] || x.nombre || x.estrategia).split(" · ")[0])}</b></td><td>${lado(x.lado)}</td><td>${x.contratos}</td>
+  let t = `<tr><th>Hora</th><th>Estrategia</th><th>Mercado</th><th>Lado</th><th>Contratos</th><th>Entrada</th><th>Salida</th><th>Motivo</th><th>P&L</th></tr>`;
+  for (const x of r.cerradas) t += `<tr><td>${hora(x.cerrada)}</td><td title="${esc(NOMBRES[x.estrategia] || x.nombre || x.estrategia)}"><b>${esc((NOMBRES[x.estrategia] || x.nombre || x.estrategia).split(" · ")[0])}</b></td><td>${mercadoTag(x)}</td><td>${lado(x.lado)}</td><td>${x.contratos}</td>
     <td>${c(x.entrada)}</td><td>${c(x.salida)}</td><td>${esc(x.motivo)}</td><td class="${cls(x.pnl)}"><b>${money(x.pnl)}</b></td></tr>`;
   $("realclosed").innerHTML = r.cerradas.length ? t : '<tr><td class="mut">Todavía no hay operaciones reales cerradas.</td></tr>';
 }
