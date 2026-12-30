@@ -186,7 +186,7 @@ td.enom .note{min-width:0;max-width:none}
 <div id="mm">
  <div class="mm-h">
   <h1>Kalshi Money Maker <span class="tag gr">BOT DE PC · lee cada segundo</span> <span class="tag" id="mmConn">conectando…</span> <span class="tag" id="mmReal">DINERO REAL: —</span></h1>
-  <div class="ctl"><button class="b b1" id="mmOn">💰 Encender dinero real</button><button class="b b3" id="mmOff">⛔ Apagar dinero real</button><button class="b b2" id="sndBtn" onclick="alternarSonido()">🔔 Sonido: activar/probar</button><label style="display:inline-flex;align-items:center;gap:6px;font-size:13px">Volumen <input type="range" id="sndVol" min="0" max="100" step="1" value="70" style="width:110px"></label><span class="tag" id="sndEst">Sonido: falta activarlo</span></div>
+  <div class="ctl"><button class="b b1" id="mmOn">💰 Encender dinero real</button><button class="b b3" id="mmOff">⛔ Apagar dinero real</button><button class="b b2" id="sndBtn" onclick="alternarSonido()">🔔 Sonido: activar/probar</button><label style="display:inline-flex;align-items:center;gap:6px;font-size:13px">Volumen <input type="range" id="sndVol" min="0" max="100" step="1" value="70" style="width:110px"></label><span class="tag" id="sndEst">Sonido: falta activarlo</span><button class="b b2" id="vibBtn" onclick="alternarVibracion()">📳 Vibración: activar/probar</button><span class="tag" id="vibEst">Vibración: falta activarla</span></div>
  </div>
  <p class="msg" id="mmMsg">Este es el bot de tu PC. Lee el libro de Kalshi en vivo cada segundo (precios reales). Abajo está el banco de pruebas completo.</p>
  <section class="card acc" aria-label="Cuenta de Kalshi">
@@ -754,6 +754,14 @@ const pressEnCurso = () => PRESIONANDO || Date.now() < PRESS_GRACIA_HASTA;
 // v2.2.24: el boton de sonido ahora ENCIENDE y APAGA (alternarSonido/sndEstadoTxt con tres
 // estados) y el bot expone aviso_sonido en /api/estado — sin eso el interruptor por estrategia
 // nunca mostraba lo guardado ni podia sonar (ver CAMBIOS-2.2.24.md).
+// v2.2.33: AVISO CON VIBRACION DE ENTRADA — la misma alerta, ademas, puede vibrar el celular
+// (pedido de Francisco: «a la alarma que tenemos de aviso a los celulares me gustaria agregarle
+// la opcion de vibrar»). Espejo exacto del sonido: interruptor por estrategia «Aviso con
+// vibracion al entrar» (aviso_vibracion, apagado por defecto, persistido en la config como un
+// parametro mas) + boton global que enciende/prueba y apaga (alternarVibracion/vibEstadoTxt).
+// Vibra con la Vibration API del navegador (navigator.vibrate): SOLO existe en navegadores que
+// la implementan (Chrome/Edge/Firefox en Android); Safari en iPhone NO la trae — ahi la opcion
+// se ve pero al activarla/probarla el panel avisa en pantalla que el dispositivo no la soporta.
 let ACTX = null, SND_ON = false, VISTAS_POS = null;
 let SND_VOL = 70;   // volumen global del aviso (0-100, defecto 70: que se oiga en la habitacion)
 try { const sv = localStorage.getItem("sndVol"); if (sv != null && sv !== "") SND_VOL = Math.max(0, Math.min(100, +sv || 0)); } catch (e) {}
@@ -787,14 +795,43 @@ function alternarSonido() {   // v2.2.24: el mismo boton ENCIENDE y APAGA el son
   try { if (!ACTX) ACTX = new (window.AudioContext || window.webkitAudioContext)(); if (ACTX.state === "suspended") ACTX.resume(); SND_ON = true; } catch (e) {}
   sndEstadoTxt(); sonarAviso();
 }
-function avisarEntradas(d) {   // suena UNA vez por apertura NUEVA de una estrategia con el aviso encendido (papel y real)
-  const flags = {}; for (const e of (d.ajustes?.estrategias || [])) flags[e.id] = !!e.aviso_sonido;
-  const ahora = new Set(); let suena = false;
+// v2.2.33: vibracion — espejo del sonido. El encendido global persiste en localStorage (como el
+// volumen) para que el celular quede listo sin tocarlo en cada visita; el interruptor por
+// estrategia persiste en la config del bot, igual que aviso_sonido.
+const VIB_OK = !!(window.navigator && typeof navigator.vibrate === "function");   // Safari/iOS NO implementa la Vibration API
+const VIB_PATRON = [220, 110, 220, 110, 440];   // tres pulsos claros (~1,3 s): no un toque apenas perceptible
+let VIB_ON = false, VIB_TOCADO = false, VIB_MSG = "";
+try { const vo = localStorage.getItem("vibOn"); if (vo != null && vo !== "") { VIB_TOCADO = true; VIB_ON = vo === "1"; } } catch (e) {}
+function vibEstadoTxt() { const e = $("vibEst"), b = $("vibBtn");
+  if (e) e.textContent = VIB_MSG || (!VIB_OK ? "Vibración: este dispositivo no la soporta" : (VIB_ON ? "Vibración: activada" : (VIB_TOCADO ? "Vibración: apagada" : "Vibración: falta activarla")));
+  if (b) b.textContent = VIB_ON ? "📳 Vibración: apagar" : (VIB_TOCADO ? "📳 Vibración: encender/probar" : "📳 Vibración: activar/probar"); }
+function vibrarAviso() {
+  if (!VIB_ON || !VIB_OK) return false;
+  try { return !!navigator.vibrate(VIB_PATRON); } catch (e) { return false; }
+}
+function alternarVibracion() {   // v2.2.33: el mismo boton ENCIENDE y APAGA la vibracion del panel, espejo de alternarSonido()
+  VIB_MSG = "";
+  if (VIB_ON) {   // apagar: corta cualquier vibracion en curso y no vibra ninguna alerta mas hasta volver a encender
+    VIB_ON = false; VIB_TOCADO = true;
+    try { localStorage.setItem("vibOn", "0"); } catch (e) {}
+    try { if (VIB_OK) navigator.vibrate(0); } catch (e) {}
+    vibEstadoTxt(); return;
+  }
+  // encender: sin soporte no hay silencio — se avisa en pantalla y la opcion queda apagada
+  if (!VIB_OK) { VIB_MSG = "Vibración: este dispositivo no soporta vibración web"; vibEstadoTxt(); return; }
+  VIB_ON = true; VIB_TOCADO = true;
+  try { localStorage.setItem("vibOn", "1"); } catch (e) {}
+  vibEstadoTxt();
+  if (!vibrarAviso()) { VIB_MSG = "Vibración: el navegador no dejó vibrar (sin motor de vibración o bloqueada)"; vibEstadoTxt(); }   // la prueba no vibro: decirlo, no callarlo
+}
+function avisarEntradas(d) {   // suena y/o vibra UNA vez por apertura NUEVA de una estrategia con el aviso encendido (papel y real)
+  const flags = {}, flagsVib = {}; for (const e of (d.ajustes?.estrategias || [])) { flags[e.id] = !!e.aviso_sonido; flagsVib[e.id] = !!e.aviso_vibracion; }
+  const ahora = new Set(); let suena = false, vibra = false;
   for (const [tipo, arr] of [["papel", d.abiertas || []], ["real", (d.real || {}).abiertas || []]])
     for (const p of arr) { const k = tipo + "|" + p.id; ahora.add(k);
-      if (VISTAS_POS && !VISTAS_POS.has(k) && flags[p.estrategia]) suena = true; }
+      if (VISTAS_POS && !VISTAS_POS.has(k)) { if (flags[p.estrategia]) suena = true; if (flagsVib[p.estrategia]) vibra = true; } }
   const primera = VISTAS_POS === null; VISTAS_POS = ahora;   // la primera pasada solo siembra: al abrir/recargar el panel no suena por posiciones ya abiertas
-  if (suena && !primera) sonarAviso();
+  if (!primera) { if (suena) sonarAviso(); if (vibra) vibrarAviso(); }
 }
 
 async function refresh() {
@@ -1020,7 +1057,7 @@ function renderAjustes(d) {
     <td><input type="number" class="a-meta" min="0" step="1" placeholder="sin meta" value="${v(s.meta_pct)}"></td>
     <td><input type="number" class="a-stop" min="0" max="99" step="1" placeholder="sin stop" value="${v(s.stop_pct)}"></td>
     <td><input type="number" class="a-max" min="1" step="1" placeholder="sin límite" value="${v(s.max_por_dia)}"></td></tr>
-    <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])} · la explicación de cada campo aparece al pasar el ratón sobre él</summary><div class="prgrid"><label title="Si esta estrategia abre una posición, el panel reproduce el aviso sonoro (un solo sonido para todas las estrategias). Hay que activar el sonido con el botón 🔔 Sonido de arriba y tener el panel abierto en este navegador."><input type="checkbox" class="p-in" data-k="aviso_sonido" ${s.aviso_sonido ? "checked" : ""}> 🔔 Aviso con sonido al entrar</label>${camposPr(s)}</div></details></td></tr>`; }
+    <tr class="a-pr" data-for="${esc(s.id)}"><td colspan="6"><details${PRABIERTO.has(s.id) ? " open" : ""} ontoggle="this.open ? PRABIERTO.add('${esc(s.id)}') : PRABIERTO.delete('${esc(s.id)}')"><summary class="note">⚙ Más parámetros de ${esc((s.nombre || s.id).split(" \u00b7 ")[0])} · la explicación de cada campo aparece al pasar el ratón sobre él</summary><div class="prgrid"><label title="Si esta estrategia abre una posición, el panel reproduce el aviso sonoro (un solo sonido para todas las estrategias). Hay que activar el sonido con el botón 🔔 Sonido de arriba y tener el panel abierto en este navegador."><input type="checkbox" class="p-in" data-k="aviso_sonido" ${s.aviso_sonido ? "checked" : ""}> 🔔 Aviso con sonido al entrar</label><label title="Si esta estrategia abre una posición, el panel hace vibrar el celular (tres pulsos) con la Vibration API del navegador. Hay que activar la vibración con el botón 📳 Vibración de arriba y tener el panel abierto en este navegador. Solo vibra donde el navegador lo soporta (Chrome en Android); Safari en iPhone no lo soporta y el panel lo avisa en pantalla."><input type="checkbox" class="p-in" data-k="aviso_vibracion" ${s.aviso_vibracion ? "checked" : ""}> 📳 Aviso con vibración al entrar</label>${camposPr(s)}</div></details></td></tr>`; }
   if (nOcAj || VER_OCULTAS) h += `<tr><td colspan="6"><button class="sm" onclick="verOcultas()">${VER_OCULTAS ? "Ocultar las apagadas" : "👁 Ver ocultas (" + nOcAj + " apagada" + (nOcAj === 1 ? "" : "s") + ")"}</button></td></tr>`;   // v2.2.29
   $("ajtabla").innerHTML = h;
   const nb = $("ne-base"); if (nb && document.activeElement !== nb) { const v0 = nb.value; nb.innerHTML = ests.map(s => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join(""); if (v0) nb.value = v0; }
@@ -1157,6 +1194,7 @@ function renderReal(r) {
 // v2.2.17: deslizador de volumen del aviso sonoro (global; persiste en localStorage como el resto del estado del panel)
 const svEl = $("sndVol"); if (svEl) { svEl.value = SND_VOL; svEl.addEventListener("input", () => { SND_VOL = Math.max(0, Math.min(100, +svEl.value || 0)); try { localStorage.setItem("sndVol", String(SND_VOL)); } catch (e) {} }); }
 sndEstadoTxt();
+vibEstadoTxt();   // v2.2.33: estado inicial del boton de vibracion (incluye el aviso de «no soportada» donde aplique)
 refresh();
 setInterval(refresh, 1000);
 </script>

@@ -2518,7 +2518,7 @@ class PaperBot:
                 "realista": self.realista_stats(),
                 "ajustes": {"estrategias": [{k: s.get(k) for k in ("id", "nombre", "descripcion", "activa", "monto", "meta_pct", "stop_pct", "max_por_dia", "escalones", "trailing", "stop_c", "tipo",
                                                                      "precio_min", "precio_max", "seg_min", "seg_max", "candado", "candado_pct", "candado_piso", "candado_piso_pct", "zona_precio_c", "zona_segundos", "zona_distancia_c", "caida_min", "meta_c", "vender_en_c", "vender_pct", "stop_desde_max_c", "stop_desde_max_pct", "reentrada", "reentrada_seg_min", "ventaja_min", "salida_tiempo", "horas_excluidas",
-                                                                     "ventana_seg", "mov_min", "salida_seg", "giro_min", "aviso_sonido")}   # v2.2.24: aviso_sonido SI viaja en el estado (sin esto el panel nunca veia el interruptor guardado: la casilla siempre salia desmarcada y avisarEntradas nunca sonaba)
+                                                                     "ventana_seg", "mov_min", "salida_seg", "giro_min", "aviso_sonido", "aviso_vibracion")}   # v2.2.24: aviso_sonido SI viaja en el estado (sin esto el panel nunca veia el interruptor guardado: la casilla siempre salia desmarcada y avisarEntradas nunca sonaba) · v2.2.33: aviso_vibracion viaja igual, por la misma razon
                                             for s in self.cfg.get("estrategias", [])]},
             }
 
@@ -2574,6 +2574,7 @@ PARAMS = {
     "ventaja_min": ("num", 0, 1), "salida_tiempo": ("bool", 0, 1),
     "reentrada": ("bool", 0, 1), "reentrada_seg_min": ("num", 0, 900),
     "aviso_sonido": ("bool", 0, 1),   # v2.2.17: aviso sonoro de entrada por estrategia (lo usa el panel; el motor no lo lee)
+    "aviso_vibracion": ("bool", 0, 1),   # v2.2.33: aviso con vibracion de entrada por estrategia (lo usa el panel via la Vibration API; el motor no lo lee)
     "escalones": ("lista", 1, 99), "horas_excluidas": ("horas", 0, 24),
     "trailing_inicio_c": ("num", 0, 99), "trailing_paso_c": ("num", 0, 99), "trailing_dist_c": ("num", 0, 99),
     "trailing_inicio_pct": ("num", 0, 500), "trailing_paso_pct": ("num", 0, 500), "trailing_dist_pct": ("num", 0, 99),
